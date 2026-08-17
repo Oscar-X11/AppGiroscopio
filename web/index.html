@@ -39,10 +39,14 @@
   </div>
 </section>
 
-<!-- ── Barra superior ───────────────────────────────────────────────────── -->
-<header id="hud" class="hud">
-  <button class="hud-btn" id="btn-settings" aria-label="Ajustes">⚙</button>
+<!-- ── Indicador de retraso: lo unico que se queda arriba ───────────────── -->
+<div id="hud-top" class="hud-top">
   <span class="hud-chip" id="hud-conn"><i class="dot"></i><span id="hud-rtt">--</span></span>
+</div>
+
+<!-- ── Barra de control, abajo para no estorbar la zona de juego ────────── -->
+<footer id="hud" class="hud-bottom">
+  <button class="hud-btn" id="btn-settings" aria-label="Ajustes">⚙</button>
   <span class="hud-pc" id="hud-pc">—</span>
   <select class="hud-select" id="profile-select" aria-label="Perfil de juego"></select>
   <select class="hud-select" id="mode-select" aria-label="Modo de direccion">
@@ -54,7 +58,7 @@
   <button class="hud-btn" id="btn-layout" aria-label="Cambiar disposicion">🎮</button>
   <button class="hud-btn" id="btn-calibrate" aria-label="Calibrar">◎</button>
   <button class="hud-btn" id="btn-edit" aria-label="Editar disposicion">✥</button>
-</header>
+</footer>
 
 <!-- ── Zona de juego ────────────────────────────────────────────────────── -->
 <main id="playfield" class="playfield">
@@ -83,7 +87,7 @@
   </div>
 
   <!-- Area de camara -->
-  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:48%; --scale:1">
+  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:53%; --scale:1">
     <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
   </div>
 
@@ -105,7 +109,7 @@
   </div>
 
   <!-- D-pad -->
-  <div class="ctl ctl-dpad" data-ctl="dpad" style="--x:36%; --y:3%; --scale:1" data-gp="18%,42%,1">
+  <div class="ctl ctl-dpad" data-ctl="dpad" style="--x:36%; --y:14%; --scale:1" data-gp="18%,42%,1">
     <div class="dpad">
       <button class="dpad-btn dpad-up" data-btn="dpad_up">▲</button>
       <button class="dpad-btn dpad-left" data-btn="dpad_left">◀</button>
@@ -114,12 +118,19 @@
     </div>
   </div>
 
-  <!-- Botones de accion -->
-  <div class="ctl ctl-actions only-gamepad" data-ctl="actions" style="--x:60%; --y:30%; --scale:1" data-gp="60%,30%,1">
-    <button class="btn btn-round btn-a" data-btn="a">A</button>
-    <button class="btn btn-round btn-b" data-btn="b">B</button>
-    <button class="btn btn-round btn-x" data-btn="x">X</button>
-    <button class="btn btn-round btn-y" data-btn="y">Y</button>
+  <!-- Botones de accion, cada uno movible por separado. Los valores por
+       defecto forman el rombo de siempre; a partir de ahi se recolocan. -->
+  <div class="ctl only-gamepad" data-ctl="btn-y" style="--x:67%; --y:61%; --scale:1">
+    <button class="btn btn-round" data-btn="y">Y</button>
+  </div>
+  <div class="ctl only-gamepad" data-ctl="btn-x" style="--x:60%; --y:45%; --scale:1">
+    <button class="btn btn-round" data-btn="x">X</button>
+  </div>
+  <div class="ctl only-gamepad" data-ctl="btn-b" style="--x:74%; --y:45%; --scale:1">
+    <button class="btn btn-round" data-btn="b">B</button>
+  </div>
+  <div class="ctl only-gamepad" data-ctl="btn-a" style="--x:67%; --y:30%; --scale:1">
+    <button class="btn btn-round" data-btn="a">A</button>
   </div>
 
   <!-- L3 y R3, sueltos (solo en modo mando) -->
@@ -131,14 +142,14 @@
   </div>
 
   <!-- Controles del auto -->
-  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:23%; --y:3%; --scale:1">
+  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:23%; --y:14%; --scale:1">
     <button class="btn btn-pill" data-btn="handbrake">FRENO&nbsp;MANO</button>
     <button class="btn btn-pill" data-btn="horn">CLAXON</button>
     <button class="btn btn-pill" data-btn="camera">CAMARA</button>
   </div>
 
   <!-- Cambios -->
-  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:74%; --y:3%; --scale:1">
+  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:74%; --y:14%; --scale:1">
     <button class="btn btn-paddle" data-btn="shift_up">▲<small>SUBIR</small></button>
     <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
   </div>
@@ -167,7 +178,7 @@
   </div>
 
   <!-- Botones personalizados -->
-  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:3%; --scale:1" data-gp="41%,45%,0.9">
+  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:14%; --scale:1" data-gp="41%,45%,0.9">
     <button class="btn btn-small" data-btn="custom1">C1</button>
     <button class="btn btn-small" data-btn="custom2">C2</button>
     <button class="btn btn-small" data-btn="custom3">C3</button>
@@ -177,7 +188,7 @@
   </div>
 
   <!-- Menu / start -->
-  <div class="ctl ctl-system" data-ctl="system" style="--x:55%; --y:26%; --scale:1" data-gp="41%,65%,1">
+  <div class="ctl ctl-system" data-ctl="system" style="--x:1%; --y:62%; --scale:1" data-gp="41%,65%,1">
     <button class="btn btn-tiny" data-btn="back">◱</button>
     <button class="btn btn-tiny" data-btn="start">☰</button>
     <button class="btn btn-tiny" data-btn="guide">◉</button>
@@ -210,7 +221,8 @@
 
 <!-- ── Barra del editor de disposicion ──────────────────────────────────── -->
 <div id="edit-bar" class="edit-bar" hidden>
-  <span>Arrastra los controles. Toca uno y usa la barra para cambiar su tamanio.</span>
+  <button class="hud-btn" id="edit-side" aria-label="Cambiar la barra de lado" title="Mover esta barra arriba o abajo">⇅</button>
+  <span class="edit-hint">Arrastra los controles. Toca uno y usa la barra para su tamanio.</span>
   <input type="range" id="edit-scale" min="0.6" max="1.8" step="0.05" value="1">
   <button class="ghost-btn" id="edit-reset">Disposicion original</button>
   <button class="gate-button small" id="edit-done">Listo</button>

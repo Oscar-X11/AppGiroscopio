@@ -126,7 +126,7 @@ comodo.
 
 ## Modo mando
 
-El boton 🎮 de la barra superior cambia entre disposicion de volante y
+El boton 🎮 de la barra de abajo cambia entre disposicion de volante y
 disposicion de mando. Cada una guarda sus propias posiciones de controles.
 
 En modo mando tienes dos sticks, D-pad, ABXY, hombros y gatillos. El area de
@@ -138,16 +138,20 @@ moviendo el celular. Se activa en Ajustes → Camara.
 
 ## Editar la disposicion
 
-Boton **✥** en la barra superior.
+Boton **✥** en la barra de abajo.
 
 1. Arrastra cualquier control a donde te quede comodo.
 2. Toca uno para seleccionarlo y usa la barra de abajo para cambiar su tamanio.
 3. **Listo** para salir. Se guarda solo.
 
-Todo se mueve pieza por pieza: cada boton de hombro, cada gatillo y cada pedal
-son controles independientes. Los unicos que van juntos son los que forman una
-figura (el D-pad, los cuatro ABXY, los seis personalizados), porque ahi la
-posicion relativa es parte del control.
+Todo se mueve pieza por pieza: cada boton de hombro, cada gatillo, cada pedal y
+cada uno de los botones A, B, X e Y son controles independientes. Los unicos que
+siguen yendo juntos son el D-pad y la rejilla de botones personalizados, porque
+ahi la posicion relativa es parte del control.
+
+Mientras editas, la barra de control de abajo y el indicador de retraso
+desaparecen para dejar la pantalla libre. La barra de edicion se pone arriba; si
+justo tapa un control que quieres mover, el boton **⇅** la manda abajo.
 
 Las posiciones se guardan en porcentaje de la pantalla, asi que siguen sirviendo
 si cambias de celular o rotas la pantalla. **Disposicion original** deshace todo.

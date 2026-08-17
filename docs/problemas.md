@@ -88,6 +88,8 @@ usa sensores) y que la salida maxima no este en un valor muy bajo.
 
 ### Dentro de la app
 
+La barra de control esta **abajo**; arriba solo queda el indicador de retraso.
+
 La lectura de **Modo calibracion** (Ajustes → Direccion) tambien lo resume en la
 linea "Sensor":
 

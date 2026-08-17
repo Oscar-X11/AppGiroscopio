@@ -103,22 +103,40 @@ body {
   line-height: 1.5;
 }
 
-/* ── Barra superior ───────────────────────────────────────────────────── */
-.hud {
+/* ── Indicador de retraso (arriba) y barra de control (abajo) ─────────── */
+.hud-top {
   position: fixed;
-  top: env(safe-area-inset-top);
-  left: 0;
-  right: 0;
+  top: calc(env(safe-area-inset-top) + 6px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  z-index: 40;
+  font-size: 12px;
+}
+
+/* La barra de control vive abajo: arriba estorbaba la zona donde caen los
+   dedos al sujetar el celular en horizontal. */
+.hud-bottom {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 40;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 5px 8px;
-  background: linear-gradient(180deg, rgba(11, 13, 20, 0.92), rgba(11, 13, 20, 0));
+  max-width: calc(100vw - 16px);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(11, 13, 20, 0.82);
+  backdrop-filter: blur(8px);
   font-size: 12px;
   overflow: hidden;
 }
-body.hud-hidden .hud { display: none; }
+body.hud-hidden .hud-bottom,
+body.hud-hidden .hud-top { display: none; }
+/* En modo edicion estorban: la pantalla entera tiene que quedar libre. */
+body.editing .hud-bottom,
+body.editing .hud-top { display: none; }
 
 .hud-btn {
   min-width: 38px;
@@ -143,7 +161,8 @@ body.hud-hidden .hud { display: none; }
   padding: 0 10px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--btn);
+  background: rgba(11, 13, 20, 0.82);
+  backdrop-filter: blur(8px);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -168,7 +187,6 @@ body.hud-hidden .hud { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* En pantallas angostas el nombre de la PC es lo primero que sobra. */
 @media (max-width: 760px) {
   .hud-pc { display: none; }
 }
@@ -322,13 +340,6 @@ body.layout-gamepad .only-wheel { display: none; }
 .btn-square { width: 62px; height: 62px; font-size: 20px; }
 .btn-small { width: 50px; height: 40px; font-size: 11px; }
 .btn-tiny { width: 44px; height: 34px; font-size: 13px; }
-
-.ctl-actions { width: 190px; height: 190px; position: absolute; }
-.ctl-actions .btn { position: absolute; }
-.btn-y { left: 65px; top: 0; }
-.btn-x { left: 0; top: 65px; }
-.btn-b { left: 130px; top: 65px; }
-.btn-a { left: 65px; top: 130px; }
 
 .ctl-car,
 .ctl-shift,
@@ -567,10 +578,13 @@ body.editing .ctl {
 body.editing .ctl.selected { outline: 2px solid var(--accent); }
 body.editing .ctl { opacity: 0.92; }
 
+/* Por defecto arriba: abajo tapaba justo los controles que se quieren
+   recolocar, y no habia forma de agarrarlos. El boton ⇅ la cambia de lado
+   por si el que estorba es uno de arriba. */
 .edit-bar {
   position: fixed;
   left: 50%;
-  bottom: 12px;
+  top: calc(env(safe-area-inset-top) + 8px);
   transform: translateX(-50%);
   z-index: 58;
   display: flex;
@@ -586,6 +600,15 @@ body.editing .ctl { opacity: 0.92; }
 }
 .edit-bar[hidden] { display: none; }
 .edit-bar input[type="range"] { width: 130px; margin: 0; }
+.edit-bar.at-bottom {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom) + 8px);
+}
+.edit-hint { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 760px) {
+  /* En pantallas chicas el texto sobra: los botones no. */
+  .edit-hint { display: none; }
+}
 
 /* ── Aviso flotante ───────────────────────────────────────────────────── */
 .toast {
@@ -605,9 +628,29 @@ body.editing .ctl { opacity: 0.92; }
 }
 .toast[hidden] { display: none; }
 
-/* En pantallas bajas (celular en horizontal) todo se compacta un poco. */
-@media (max-height: 420px) {
-  .ctl-wheel { width: 40vh; height: 40vh; }
-  .btn-round { width: 52px; height: 52px; }
-  .pedal { width: 50px; }
+/* Los controles miden pixeles fijos pero se colocan en porcentajes. En una
+   pantalla angosta ese porcentaje se traduce en menos pixeles y los vecinos
+   acaban encimandose, asi que ahi todo encoge a la vez. */
+@media (max-width: 860px), (max-height: 400px) {
+  .ctl-wheel { width: 42vh; height: 42vh; min-width: 150px; min-height: 150px; }
+  .ctl-stick { min-width: 115px; min-height: 115px; }
+
+  .btn-round { width: 52px; height: 52px; font-size: 15px; }
+  .btn-wide { width: 62px; height: 42px; }
+  .btn-pill { width: 88px; height: 40px; font-size: 10px; }
+  .btn-paddle { width: 54px; height: 72px; }
+  .btn-square { width: 54px; height: 54px; }
+  .btn-small { width: 44px; height: 36px; }
+  .btn-tiny { width: 38px; height: 30px; }
+
+  .pedal { width: 46px; }
+
+  .dpad { width: 126px; height: 126px; }
+  .dpad-btn { width: 42px; height: 42px; }
+  .dpad-up, .dpad-down { left: 42px; }
+  .dpad-left, .dpad-right { top: 42px; }
+  .dpad-down { top: 84px; }
+  .dpad-right { left: 84px; }
+
+  .ctl-look { width: 26vw; height: 24vh; }
 }

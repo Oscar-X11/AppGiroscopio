@@ -251,6 +251,9 @@ class App {
     $('edit-scale').addEventListener('input', (e) => {
       this.layout.scaleSelected(parseFloat(e.target.value));
     });
+    $('edit-side').addEventListener('click', () => {
+      $('edit-bar').classList.toggle('at-bottom');
+    });
 
     const modeSelect = $('mode-select');
     modeSelect.value = this.settings.steering.mode;
