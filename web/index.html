@@ -87,13 +87,16 @@
     <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
   </div>
 
-  <!-- Pedales -->
-  <div class="ctl ctl-pedals" data-ctl="pedals" style="--x:84%; --y:3%; --scale:1" data-gp="88%,44%,0.8">
+  <!-- Pedales. Cada uno es un control aparte para poder ponerlos donde
+       caigan los dedos, que no siempre es uno junto al otro. -->
+  <div class="ctl ctl-pedal" data-ctl="pedal-brake" style="--x:84%; --y:3%; --scale:1" data-gp="88%,44%,0.8">
     <div class="pedal pedal-brake" id="pedal-brake">
       <div class="pedal-fill"></div>
       <span class="pedal-label">FRENO</span>
       <span class="pedal-value">0%</span>
     </div>
+  </div>
+  <div class="ctl ctl-pedal" data-ctl="pedal-throttle" style="--x:91%; --y:3%; --scale:1" data-gp="94%,44%,0.8">
     <div class="pedal pedal-throttle" id="pedal-throttle">
       <div class="pedal-fill"></div>
       <span class="pedal-label">GAS</span>
@@ -119,11 +122,11 @@
     <button class="btn btn-round btn-y" data-btn="y">Y</button>
   </div>
 
-  <!-- Hombros -->
-  <div class="ctl ctl-shoulders only-gamepad" data-ctl="shoulders" style="--x:41%; --y:4%; --scale:1" data-gp="41%,4%,1">
-    <button class="btn btn-wide" data-btn="lb">LB</button>
-    <button class="btn btn-wide" data-btn="rb">RB</button>
+  <!-- L3 y R3, sueltos (solo en modo mando) -->
+  <div class="ctl only-gamepad" data-ctl="l3" style="--x:41%; --y:30%; --scale:1" data-gp="41%,30%,1">
     <button class="btn btn-wide" data-btn="l3">L3</button>
+  </div>
+  <div class="ctl only-gamepad" data-ctl="r3" style="--x:50%; --y:30%; --scale:1" data-gp="50%,30%,1">
     <button class="btn btn-wide" data-btn="r3">R3</button>
   </div>
 
@@ -140,13 +143,20 @@
     <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
   </div>
 
-  <!-- Hombros y gatillos como botones (solo en modo volante).
-       LT y RT no son botones logicos: llevan el pedal correspondiente al
-       100%, para que funcionen con cualquier perfil sin tocar el protocolo. -->
-  <div class="ctl ctl-triggers only-wheel" data-ctl="triggers" style="--x:55%; --y:45%; --scale:1">
+  <!-- Hombros y gatillos, cada uno movible por separado y disponibles en
+       los dos modos. LT y RT no son botones logicos: llevan el pedal
+       correspondiente al 100%, para que funcionen con cualquier perfil sin
+       tocar el protocolo. -->
+  <div class="ctl" data-ctl="lb" style="--x:55%; --y:58%; --scale:1" data-gp="41%,17%,1">
     <button class="btn btn-wide" data-btn="lb">LB</button>
+  </div>
+  <div class="ctl" data-ctl="rb" style="--x:64%; --y:58%; --scale:1" data-gp="50%,17%,1">
     <button class="btn btn-wide" data-btn="rb">RB</button>
+  </div>
+  <div class="ctl" data-ctl="lt" style="--x:55%; --y:45%; --scale:1" data-gp="41%,4%,1">
     <button class="btn btn-wide" data-pedal="brake">LT</button>
+  </div>
+  <div class="ctl" data-ctl="rt" style="--x:64%; --y:45%; --scale:1" data-gp="50%,4%,1">
     <button class="btn btn-wide" data-pedal="throttle">RT</button>
   </div>
 
@@ -157,7 +167,7 @@
   </div>
 
   <!-- Botones personalizados -->
-  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:3%; --scale:1" data-gp="41%,32%,0.9">
+  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:3%; --scale:1" data-gp="41%,45%,0.9">
     <button class="btn btn-small" data-btn="custom1">C1</button>
     <button class="btn btn-small" data-btn="custom2">C2</button>
     <button class="btn btn-small" data-btn="custom3">C3</button>
@@ -167,7 +177,7 @@
   </div>
 
   <!-- Menu / start -->
-  <div class="ctl ctl-system" data-ctl="system" style="--x:55%; --y:26%; --scale:1" data-gp="41%,55%,1">
+  <div class="ctl ctl-system" data-ctl="system" style="--x:55%; --y:26%; --scale:1" data-gp="41%,65%,1">
     <button class="btn btn-tiny" data-btn="back">◱</button>
     <button class="btn btn-tiny" data-btn="start">☰</button>
     <button class="btn btn-tiny" data-btn="guide">◉</button>

@@ -395,6 +395,41 @@ def test_stretched_press_reaches_the_gamepad():
     assert "A" not in pad.snapshot()["buttons"]
 
 
+def test_every_builtin_profile_maps_both_sticks():
+    """Ningun perfil puede dejar el stick izquierdo sin mapear.
+
+    Forza y Sim Wheel lo tenian en null porque se pensaron como perfiles solo
+    de carreras, olvidando que el usuario puede cambiar a modo mando sin
+    cambiar de perfil. El resultado era un stick izquierdo completamente
+    muerto, con el derecho funcionando: desconcertante y dificil de adivinar.
+    """
+    import tempfile as _tempfile
+    with _tempfile.TemporaryDirectory() as tmp:
+        store = ProfileStore(Path(tmp))
+        for profile in store.list():
+            pad = DummyPad()
+            profile.apply(protocol.PadState(stick_x=-1.0, stick_y=1.0), pad)
+            pad.flush()
+            axes = pad.snapshot()["axes"]
+            # Se comprueba signo y que no sea cero, no el valor exacto: un
+            # perfil puede reducir el recorrido a proposito (Roblox lo hace con
+            # la camara). Lo que no puede es dejar el stick sin salida.
+            assert axes["LX"] < 0, f"{profile.id}: el stick izquierdo no llega a ningun eje X"
+            assert axes["LY"] > 0, f"{profile.id}: el stick izquierdo no llega a ningun eje Y"
+
+
+def test_every_builtin_profile_maps_the_right_stick():
+    import tempfile as _tempfile
+    with _tempfile.TemporaryDirectory() as tmp:
+        for profile in ProfileStore(Path(tmp)).list():
+            pad = DummyPad()
+            profile.apply(protocol.PadState(look_x=1.0, look_y=-1.0), pad)
+            pad.flush()
+            axes = pad.snapshot()["axes"]
+            assert axes["RX"] > 0, f"{profile.id}: el stick derecho no llega"
+            assert axes["RY"] < 0, f"{profile.id}: el stick derecho no llega"
+
+
 def _run_all() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

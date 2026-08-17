@@ -326,6 +326,8 @@ class Receiver:
                     "steering": round(s.state.steering, 3),
                     "throttle": round(s.state.throttle, 3),
                     "brake": round(s.state.brake, 3),
+                    "stick": [round(s.state.stick_x, 3), round(s.state.stick_y, 3)],
+                    "look": [round(s.state.look_x, 3), round(s.state.look_y, 3)],
                     # Lo que el juego ve, ya con las pulsaciones cortas estiradas.
                     "buttons": [
                         name for bit, name in enumerate(protocol.BUTTONS)

@@ -252,7 +252,7 @@ body.layout-gamepad .only-wheel { display: none; }
 .lookpad.is-active { border-color: var(--accent); color: var(--accent); }
 
 /* ── Pedales ──────────────────────────────────────────────────────────── */
-.ctl-pedals { display: flex; gap: 8px; height: 56vh; }
+.ctl-pedal { height: 56vh; }
 .pedal {
   position: relative;
   width: 58px;
@@ -330,12 +330,6 @@ body.layout-gamepad .only-wheel { display: none; }
 .btn-b { left: 130px; top: 65px; }
 .btn-a { left: 65px; top: 130px; }
 
-.ctl-shoulders,
-.ctl-triggers {
-  display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 8px;
-}
 .ctl-car,
 .ctl-shift,
 .ctl-air,

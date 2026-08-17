@@ -286,6 +286,9 @@ async function poll() {
       for (const client of status.clients) {
         tile(client.steering.toFixed(3), `DIRECCION · ${client.remote}`);
         tile(`${client.throttle.toFixed(2)} / ${client.brake.toFixed(2)}`, 'GAS / FRENO');
+        tile(`${client.stick[0].toFixed(2)} , ${client.stick[1].toFixed(2)}`, 'STICK IZQUIERDO');
+        tile(`${client.look[0].toFixed(2)} , ${client.look[1].toFixed(2)}`, 'STICK DERECHO / CAMARA');
+        tile(client.buttons.length ? client.buttons.join(' ') : '—', 'BOTONES PULSADOS');
         tile(`${client.stats.rate}/s`, `PAQUETES · ${client.stats.dropped} perdidos`);
       }
     }

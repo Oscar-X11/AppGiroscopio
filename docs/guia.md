@@ -110,18 +110,19 @@ offset esta muy alto, bajalo.
 - **Linealidad** separada para acelerador y freno: te deja tener un freno
   progresivo y un acelerador directo, o al reves.
 
-## Hombros y gatillos en modo volante
+## Hombros y gatillos
 
-Ademas de las paletas de cambio, el modo volante trae un grupo con **LB, RB, LT
-y RT** como botones sueltos, para los juegos que usan esos controles para otras
-cosas (nitro, mirar atras, menus rapidos).
+**LB, RB, LT y RT** estan disponibles en los dos modos, y **cada uno se mueve
+por separado**: puedes poner LT y RT arriba, donde caen los dedos indices al
+sujetar el celular, y dejar LB y RB en otro lado.
 
 LB y RB son botones normales. **LT y RT llevan su pedal al 100%**: son un atajo
 digital al freno y al acelerador, no un control aparte. Puedes usar el boton o
 la barra indistintamente; gana el que este mas pisado, asi que no se estorban.
 
-En modo mando este grupo no aparece: ahi ya tienes los hombros en su sitio de
-siempre y los gatillos son los pedales.
+Lo mismo vale para los pedales: **el freno y el acelerador son dos controles
+independientes**, no un bloque. Ponlos uno en cada borde si te resulta mas
+comodo.
 
 ## Modo mando
 
@@ -142,6 +143,11 @@ Boton **✥** en la barra superior.
 1. Arrastra cualquier control a donde te quede comodo.
 2. Toca uno para seleccionarlo y usa la barra de abajo para cambiar su tamanio.
 3. **Listo** para salir. Se guarda solo.
+
+Todo se mueve pieza por pieza: cada boton de hombro, cada gatillo y cada pedal
+son controles independientes. Los unicos que van juntos son los que forman una
+figura (el D-pad, los cuatro ABXY, los seis personalizados), porque ahi la
+posicion relativa es parte del control.
 
 Las posiciones se guardan en porcentaje de la pantalla, asi que siguen sirviendo
 si cambias de celular o rotas la pantalla. **Disposicion original** deshace todo.
