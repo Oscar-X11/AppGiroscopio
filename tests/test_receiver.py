@@ -1,0 +1,238 @@
+"""Pruebas del receptor.
+
+Se corren con:
+
+    python -m pytest tests -q
+
+o sin pytest instalado:
+
+    python tests/test_receiver.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from receiver import protocol  # noqa: E402
+from receiver.gamepad import DummyPad  # noqa: E402
+from receiver.profiles import Profile, ProfileError, ProfileStore  # noqa: E402
+
+
+def test_state_roundtrip():
+    original = protocol.PadState(
+        seq=42,
+        t_client=123456,
+        steering=-0.5,
+        throttle=1.0,
+        brake=0.25,
+        stick_x=0.75,
+        stick_y=-0.75,
+        look_x=0.1,
+        look_y=-0.1,
+        air=1.0,
+        buttons=(1 << protocol.BUTTON_BITS["handbrake"]) | (1 << protocol.BUTTON_BITS["custom6"]),
+    )
+    raw = protocol.encode_state(original)
+    assert len(raw) == protocol.STATE_SIZE == 26
+
+    decoded = protocol.decode_state(raw)
+    assert decoded.seq == 42
+    assert decoded.t_client == 123456
+    assert abs(decoded.steering - (-0.5)) < 1e-4
+    assert abs(decoded.throttle - 1.0) < 1e-4
+    assert abs(decoded.brake - 0.25) < 1e-4
+    assert decoded.pressed("handbrake")
+    assert decoded.pressed("custom6")
+    assert not decoded.pressed("horn")
+
+
+def test_state_rejects_bad_size():
+    try:
+        protocol.decode_state(b"\x01\x02")
+    except protocol.ProtocolError:
+        pass
+    else:
+        raise AssertionError("deberia rechazar un paquete corto")
+
+
+def test_button_bits_are_stable():
+    # El orden de BUTTONS es parte del protocolo: si cambia, los clientes
+    # viejos empiezan a apretar botones equivocados.
+    assert protocol.BUTTONS[0] == "handbrake"
+    assert protocol.BUTTONS[7] == "a"
+    assert protocol.BUTTON_BITS["custom1"] == 22
+    assert len(protocol.BUTTONS) <= 32
+
+
+def test_profile_maps_axes_and_buttons():
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {
+            "steering": {"target": "LX"},
+            "throttle": {"target": "RT", "mode": "trigger"},
+            "brake": {"target": "LT", "mode": "trigger"},
+        },
+        "buttons": {"handbrake": "A", "horn": "LS"},
+    })
+    pad = DummyPad()
+    state = protocol.PadState(
+        steering=-0.5,
+        throttle=0.8,
+        brake=0.2,
+        buttons=1 << protocol.BUTTON_BITS["handbrake"],
+    )
+    profile.apply(state, pad)
+    pad.flush()
+
+    snapshot = pad.snapshot()
+    assert abs(snapshot["axes"]["LX"] - (-0.5)) < 1e-6
+    assert abs(snapshot["axes"]["RT"] - 0.8) < 1e-6
+    assert abs(snapshot["axes"]["LT"] - 0.2) < 1e-6
+    assert "A" in snapshot["buttons"]
+    assert "LS" not in snapshot["buttons"]
+
+
+def test_profile_invert_and_scale():
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {"steering": {"target": "LX", "invert": True, "scale": 0.5}},
+    })
+    pad = DummyPad()
+    profile.apply(protocol.PadState(steering=1.0), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["LX"] - (-0.5)) < 1e-6
+
+
+def test_profile_split_axis():
+    # Un eje -1..1 repartido en dos gatillos: subir = RT, bajar = LT.
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {"air": {"target": "RT", "negative": "LT", "mode": "split"}},
+    })
+    pad = DummyPad()
+
+    profile.apply(protocol.PadState(air=1.0), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["RT"] - 1.0) < 1e-6
+    assert abs(pad.snapshot()["axes"]["LT"]) < 1e-6
+
+    profile.apply(protocol.PadState(air=-1.0), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["LT"] - 1.0) < 1e-6
+    assert abs(pad.snapshot()["axes"]["RT"]) < 1e-6
+
+
+def test_profile_deadzone_rescales():
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {"steering": {"target": "LX", "deadzone": 0.5}},
+    })
+    pad = DummyPad()
+
+    profile.apply(protocol.PadState(steering=0.4), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["LX"]) < 1e-6, "dentro de la zona muerta debe dar 0"
+
+    profile.apply(protocol.PadState(steering=1.0), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["LX"] - 1.0) < 1e-6, "el tope debe seguir llegando a 1"
+
+
+def test_profile_rejects_unknown_names():
+    for bad in (
+        {"id": "t", "axes": {"volante": "LX"}},
+        {"id": "t", "axes": {"steering": "LZ"}},
+        {"id": "t", "buttons": {"handbrake": "TURBO"}},
+        {"id": "t", "buttons": {"nitro": "A"}},
+    ):
+        try:
+            Profile.from_dict(bad)
+        except ProfileError:
+            continue
+        raise AssertionError(f"deberia rechazar {bad}")
+
+
+def test_builtin_profiles_load():
+    with tempfile.TemporaryDirectory() as tmp:
+        store = ProfileStore(Path(tmp))
+        ids = {p.id for p in store.list()}
+        assert {"forza", "gta", "gamepad", "simwheel", "roblox"} <= ids
+        assert store.default().id == "forza"
+
+
+def test_user_profile_overrides_builtin():
+    with tempfile.TemporaryDirectory() as tmp:
+        store = ProfileStore(Path(tmp))
+        store.save({
+            "id": "forza",
+            "name": "Mi Forza",
+            "axes": {"steering": {"target": "RX"}},
+            "buttons": {},
+        })
+        reloaded = ProfileStore(Path(tmp))
+        assert reloaded.get("forza").name == "Mi Forza"
+        assert reloaded.get("forza").axes["steering"].target == "RX"
+        assert not reloaded.get("forza").builtin
+
+
+def test_pad_only_commits_on_change():
+    pad = DummyPad()
+    pad.set_axis("LX", 0.5)
+    pad.flush()
+    first = pad.snapshot()["commits"]
+    pad.flush()  # sin cambios
+    assert pad.snapshot()["commits"] == first
+    pad.set_axis("LX", 0.6)
+    pad.flush()
+    assert pad.snapshot()["commits"] == first + 1
+
+
+def test_pad_clamps_ranges():
+    pad = DummyPad()
+    pad.set_axis("LX", 5.0)
+    pad.set_axis("RT", -3.0)
+    pad.flush()
+    snapshot = pad.snapshot()
+    assert snapshot["axes"]["LX"] == 1.0
+    assert snapshot["axes"]["RT"] == 0.0
+
+
+def test_protocol_js_matches_python():
+    """El cliente y el receptor tienen que estar de acuerdo en los bits."""
+    js = (Path(__file__).resolve().parent.parent / "web" / "js" / "protocol.js").read_text()
+    start = js.index("export const BUTTONS = [")
+    end = js.index("];", start)
+    names = [chunk.strip().strip("',\"") for chunk in js[start:end].split("\n")[1:]]
+    names = [n for part in names for n in part.split("', '")]
+    names = [n.strip().strip("',\"") for n in names if n.strip().strip("',\"")]
+    assert names == protocol.BUTTONS, (
+        "web/js/protocol.js y receiver/protocol.py tienen listas de botones distintas"
+    )
+    assert "export const STATE_SIZE = 26;" in js
+
+
+def _run_all() -> int:
+    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    failed = 0
+    for test in tests:
+        try:
+            test()
+            print(f"  ok   {test.__name__}")
+        except Exception as exc:  # noqa: BLE001
+            failed += 1
+            print(f"  FALLA {test.__name__}: {exc}")
+    print(f"\n{len(tests) - failed}/{len(tests)} pruebas pasaron")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(_run_all())

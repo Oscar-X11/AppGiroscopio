@@ -1,0 +1,8 @@
+# Receptor de AppGiroscopio (lado PC)
+aiohttp>=3.9,<4
+cryptography>=42          # certificado HTTPS autofirmado (sin el, no hay sensores)
+qrcode>=7.4               # QR en la terminal para no teclear la IP
+
+# Mando virtual. Instala el que corresponda a tu sistema:
+vgamepad>=0.1.0; sys_platform == "win32"   # necesita el driver ViGEmBus
+evdev>=1.6; sys_platform == "linux"        # necesita acceso a /dev/uinput

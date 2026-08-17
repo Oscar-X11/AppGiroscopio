@@ -1,0 +1,32 @@
+{
+  "id": "gta",
+  "name": "GTA V / RDR2",
+  "axes": {
+    "steering": { "target": "LX" },
+    "throttle": { "target": "RT", "mode": "trigger" },
+    "brake":    { "target": "LT", "mode": "trigger" },
+    "look_x":   { "target": "RX" },
+    "look_y":   { "target": "RY", "invert": false },
+    "stick_x":  { "target": "LX" },
+    "stick_y":  { "target": "LY" }
+  },
+  "buttons": {
+    "handbrake": "RS",
+    "horn": "LS",
+    "camera": "BACK",
+    "a": "A",
+    "b": "B",
+    "x": "X",
+    "y": "Y",
+    "lb": "LB",
+    "rb": "RB",
+    "l3": "LS",
+    "r3": "RS",
+    "start": "START",
+    "back": "BACK",
+    "dpad_up": "DPAD_UP",
+    "dpad_down": "DPAD_DOWN",
+    "dpad_left": "DPAD_LEFT",
+    "dpad_right": "DPAD_RIGHT"
+  }
+}

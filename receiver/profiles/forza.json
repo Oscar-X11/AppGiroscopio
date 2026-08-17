@@ -1,0 +1,30 @@
+{
+  "id": "forza",
+  "name": "Forza Horizon 4 / 5",
+  "axes": {
+    "steering": { "target": "LX" },
+    "throttle": { "target": "RT", "mode": "trigger" },
+    "brake":    { "target": "LT", "mode": "trigger" },
+    "look_x":   { "target": "RX" },
+    "look_y":   { "target": "RY" },
+    "stick_x":  { "target": null },
+    "stick_y":  { "target": null }
+  },
+  "buttons": {
+    "handbrake": "A",
+    "horn": "LS",
+    "camera": "RS",
+    "shift_up": "RB",
+    "shift_down": "LB",
+    "start": "START",
+    "back": "BACK",
+    "dpad_up": "DPAD_UP",
+    "dpad_down": "DPAD_DOWN",
+    "dpad_left": "DPAD_LEFT",
+    "dpad_right": "DPAD_RIGHT",
+    "a": "A",
+    "b": "B",
+    "x": "X",
+    "y": "Y"
+  }
+}

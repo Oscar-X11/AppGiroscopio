@@ -1,0 +1,21 @@
+{
+  "id": "roblox",
+  "name": "Roblox / arcade",
+  "axes": {
+    "stick_x":  { "target": "LX" },
+    "stick_y":  { "target": "LY" },
+    "steering": { "target": "LX" },
+    "look_x":   { "target": "RX", "scale": 0.85 },
+    "look_y":   { "target": "RY", "scale": 0.85 },
+    "throttle": { "target": "RT", "mode": "trigger" },
+    "brake":    { "target": "LT", "mode": "trigger" }
+  },
+  "buttons": {
+    "a": "A", "b": "B", "x": "X", "y": "Y",
+    "lb": "LB", "rb": "RB",
+    "start": "START", "back": "BACK",
+    "handbrake": "A", "horn": "B", "camera": "RS",
+    "dpad_up": "DPAD_UP", "dpad_down": "DPAD_DOWN",
+    "dpad_left": "DPAD_LEFT", "dpad_right": "DPAD_RIGHT"
+  }
+}

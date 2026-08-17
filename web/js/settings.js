@@ -1,0 +1,285 @@
+// Ajustes de la app, con valores por defecto y guardado en localStorage.
+//
+// Los valores por defecto estan elegidos para que funcione bien de entrada en
+// juegos tipo Forza / GTA: volante de 180 grados, offset de centro 0.24 (que es
+// mas o menos donde arrancan a responder la mayoria de los juegos) y suavizado
+// medio.
+
+const STORAGE_KEY = 'appgiroscopio.settings.v1';
+
+export const DEFAULTS = {
+  layout: 'wheel',          // wheel | gamepad
+  sendRate: 120,            // Hz a los que se manda el estado
+
+  steering: {
+    mode: 'wheel',          // wheel | tilt | gyro | gyrowheel
+    maxSteeringAngle: 180,  // grados hasta el tope (modo volante)
+    lockToLock: 540,        // grados totales (modo gyro wheel)
+    maxTilt: 40,            // grados hasta el tope (modos por inclinacion)
+    tiltDeadzoneDeg: 2,
+    tiltSmoothMs: 0,
+    rotationAxis: 'z',      // x | y | z
+    invert: false,
+
+    smoothing: 'medium',    // light | medium | heavy
+    dynamicSmoothing: true,
+    slowSwipe: 0.45,
+    fastSwipe: 1.5,
+    swipeThreshold: 220,    // grados/s a partir de los cuales es "rapido"
+    returnSpeed: 4,         // 0 = no vuelve al centro
+    deadzone: 0,
+    linearity: 50,
+    centerOffset: 0.24,
+    maxOutput: 1,
+    calibrationHud: false,
+  },
+
+  pedals: {
+    style: 'slider',        // slider | button
+    cruise: false,          // el pedal se queda donde lo dejaste
+    throttleLinearity: 50,
+    brakeLinearity: 50,
+    deadzone: 0,
+    offset: 0,
+    maxOutput: 1,
+  },
+
+  air: {
+    enabled: false,
+    gyroMode: false,
+    cruise: false,
+  },
+
+  look: {
+    sensitivity: 1.0,
+    gyroAim: false,
+    gyroAimScale: 0.8,
+    invertY: false,
+    returnToCenter: true,
+  },
+
+  haptics: {
+    enabled: true,
+    strength: 1.0,
+    gameRumble: true,
+    buttonFeedback: true,
+  },
+
+  display: {
+    keepAwake: true,
+    fullscreen: true,
+    showHud: true,
+    hideUiTimeoutMs: 0,
+  },
+
+  customButtons: ['Custom 1', 'Custom 2', 'Custom 3', 'Custom 4', 'Custom 5', 'Custom 6'],
+};
+
+function deepMerge(base, override) {
+  const out = Array.isArray(base) ? base.slice() : { ...base };
+  if (!override || typeof override !== 'object') return out;
+  for (const [key, value] of Object.entries(override)) {
+    if (!(key in out)) continue;
+    if (value && typeof value === 'object' && !Array.isArray(value) &&
+        out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
+      out[key] = deepMerge(out[key], value);
+    } else if (Array.isArray(out[key]) && Array.isArray(value)) {
+      out[key] = value.slice(0, out[key].length);
+    } else if (typeof out[key] === typeof value) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+export class Settings {
+  constructor() {
+    this._data = deepMerge(DEFAULTS, this._read());
+    this._listeners = new Set();
+    this._saveTimer = null;
+    Object.assign(this, this._data);
+  }
+
+  _read() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Guardado diferido: mover un slider no escribe en disco en cada pixel. */
+  save() {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.toJSON()));
+      } catch { /* modo incognito o cuota llena: no es fatal */ }
+    }, 250);
+  }
+
+  /** Cambia un ajuste con notacion de punto: set('steering.linearity', 70). */
+  set(path, value) {
+    const parts = path.split('.');
+    let target = this;
+    for (let i = 0; i < parts.length - 1; i++) target = target[parts[i]];
+    const key = parts[parts.length - 1];
+    if (target[key] === value) return;
+    target[key] = value;
+    this.save();
+    this._emit(path, value);
+  }
+
+  get(path) {
+    return path.split('.').reduce((obj, key) => (obj == null ? obj : obj[key]), this);
+  }
+
+  onChange(fn) {
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  _emit(path, value) {
+    for (const fn of this._listeners) fn(path, value);
+  }
+
+  reset() {
+    const fresh = deepMerge(DEFAULTS, null);
+    Object.assign(this, fresh);
+    this.save();
+    this._emit('*', null);
+  }
+
+  toJSON() {
+    const out = {};
+    for (const key of Object.keys(DEFAULTS)) out[key] = this[key];
+    return out;
+  }
+}
+
+/**
+ * Descripcion de los controles del panel de ajustes. La interfaz se genera
+ * desde aqui, asi que agregar un ajuste nuevo es agregar una linea.
+ */
+export const SETTINGS_SCHEMA = [
+  {
+    id: 'steering',
+    title: 'Direccion',
+    items: [
+      { path: 'steering.mode', label: 'Modo', type: 'select', options: [
+        { value: 'wheel', label: 'Volante en pantalla' },
+        { value: 'tilt', label: 'Inclinacion (acelerometro)' },
+        { value: 'gyro', label: 'Inclinacion (giroscopio)' },
+        { value: 'gyrowheel', label: 'Gyro Wheel (celular montado)' },
+      ] },
+      { path: 'steering.maxSteeringAngle', label: 'Angulo maximo', type: 'range',
+        min: 45, max: 540, step: 5, unit: '°', showIf: (s) => s.steering.mode === 'wheel',
+        help: 'Cuanto hay que girar para llegar al tope. 90° para arcade, 180-270° para simulacion.' },
+      { path: 'steering.lockToLock', label: 'Lock to lock', type: 'range',
+        min: 180, max: 2000, step: 20, unit: '°', showIf: (s) => s.steering.mode === 'gyrowheel',
+        help: 'Giro total de tope a tope. El valor es el doble de lo que giras hacia un lado.' },
+      { path: 'steering.maxTilt', label: 'Inclinacion maxima', type: 'range',
+        min: 10, max: 90, step: 1, unit: '°',
+        showIf: (s) => s.steering.mode === 'tilt' || s.steering.mode === 'gyro' },
+      { path: 'steering.tiltDeadzoneDeg', label: 'Zona muerta', type: 'range',
+        min: 0, max: 15, step: 0.5, unit: '°',
+        showIf: (s) => s.steering.mode === 'tilt' || s.steering.mode === 'gyro' },
+      { path: 'steering.tiltSmoothMs', label: 'Suavizado de inclinacion', type: 'range',
+        min: 0, max: 300, step: 10, unit: ' ms', showIf: (s) => s.steering.mode === 'tilt',
+        help: '0 = respuesta arcade inmediata. Mas alto se siente pesado.' },
+      { path: 'steering.rotationAxis', label: 'Eje de rotacion', type: 'select',
+        options: [{ value: 'z', label: 'Z (pantalla)' }, { value: 'x', label: 'X' }, { value: 'y', label: 'Y' }],
+        showIf: (s) => s.steering.mode !== 'wheel',
+        help: 'Z sirve para casi todos los montajes. Cambialo si el volante no responde bien.' },
+      { path: 'steering.invert', label: 'Invertir direccion', type: 'toggle',
+        showIf: (s) => s.steering.mode !== 'wheel' },
+      { path: 'steering.smoothing', label: 'Suavizado', type: 'select',
+        options: [{ value: 'light', label: 'Ligero' }, { value: 'medium', label: 'Medio' }, { value: 'heavy', label: 'Pesado' }],
+        showIf: (s) => s.steering.mode === 'wheel' },
+      { path: 'steering.dynamicSmoothing', label: 'Sensibilidad dinamica', type: 'toggle',
+        showIf: (s) => s.steering.mode === 'wheel',
+        help: 'Arrastres lentos = control fino. Manotazos = llegas al tope de golpe.' },
+      { path: 'steering.slowSwipe', label: 'Arrastre lento', type: 'range',
+        min: 0.1, max: 1.5, step: 0.05,
+        showIf: (s) => s.steering.mode === 'wheel' && s.steering.dynamicSmoothing },
+      { path: 'steering.fastSwipe', label: 'Arrastre rapido', type: 'range',
+        min: 0.5, max: 3, step: 0.05,
+        showIf: (s) => s.steering.mode === 'wheel' && s.steering.dynamicSmoothing },
+      { path: 'steering.returnSpeed', label: 'Vuelta al centro', type: 'range',
+        min: 0, max: 8, step: 1, showIf: (s) => s.steering.mode === 'wheel' },
+      { path: 'steering.linearity', label: 'Linealidad', type: 'range',
+        min: 0, max: 100, step: 1,
+        help: '50 = uno a uno. Menos = suave al centro. Mas = sensible al centro.' },
+      { path: 'steering.centerOffset', label: 'Offset de centro', type: 'range',
+        min: 0, max: 0.6, step: 0.01,
+        help: 'Si el auto tarda en reaccionar, subelo. Si salta de golpe, bajalo.' },
+      { path: 'steering.maxOutput', label: 'Salida maxima', type: 'range', min: 0.3, max: 1, step: 0.01 },
+      { path: 'steering.calibrationHud', label: 'Modo calibracion', type: 'toggle',
+        help: 'Muestra el valor exacto que recibe el juego, de -1 a 1.' },
+    ],
+  },
+  {
+    id: 'pedals',
+    title: 'Pedales',
+    items: [
+      { path: 'pedals.style', label: 'Estilo', type: 'select',
+        options: [{ value: 'slider', label: 'Analogico (deslizar)' }, { value: 'button', label: 'Boton (todo o nada)' }] },
+      { path: 'pedals.cruise', label: 'Modo crucero', type: 'toggle',
+        help: 'El pedal se queda donde lo sueltas. Util con el celular montado en un volante.' },
+      { path: 'pedals.throttleLinearity', label: 'Linealidad acelerador', type: 'range', min: 0, max: 100, step: 1 },
+      { path: 'pedals.brakeLinearity', label: 'Linealidad freno', type: 'range', min: 0, max: 100, step: 1 },
+      { path: 'pedals.offset', label: 'Offset', type: 'range', min: 0, max: 0.5, step: 0.01 },
+      { path: 'pedals.maxOutput', label: 'Salida maxima', type: 'range', min: 0.3, max: 1, step: 0.01 },
+    ],
+  },
+  {
+    id: 'air',
+    title: 'Controles de aire',
+    items: [
+      { path: 'air.enabled', label: 'Activar', type: 'toggle',
+        help: 'Para juegos donde el auto se controla en el aire.' },
+      { path: 'air.gyroMode', label: 'Por inclinacion', type: 'toggle', showIf: (s) => s.air.enabled },
+      { path: 'air.cruise', label: 'Modo crucero', type: 'toggle', showIf: (s) => s.air.enabled },
+    ],
+  },
+  {
+    id: 'look',
+    title: 'Camara',
+    items: [
+      { path: 'look.sensitivity', label: 'Sensibilidad', type: 'range', min: 0.2, max: 3, step: 0.05 },
+      { path: 'look.gyroAim', label: 'Apuntado por giro', type: 'toggle',
+        help: 'Mueve la camara inclinando el celular, como en Splatoon.' },
+      { path: 'look.gyroAimScale', label: 'Fuerza del giro', type: 'range',
+        min: 0.1, max: 2, step: 0.05, showIf: (s) => s.look.gyroAim },
+      { path: 'look.invertY', label: 'Invertir eje Y', type: 'toggle' },
+      { path: 'look.returnToCenter', label: 'Volver al centro', type: 'toggle' },
+    ],
+  },
+  {
+    id: 'haptics',
+    title: 'Vibracion',
+    items: [
+      { path: 'haptics.enabled', label: 'Activar', type: 'toggle' },
+      { path: 'haptics.strength', label: 'Intensidad', type: 'range',
+        min: 0.2, max: 2, step: 0.05, showIf: (s) => s.haptics.enabled },
+      { path: 'haptics.gameRumble', label: 'Vibracion del juego', type: 'toggle',
+        showIf: (s) => s.haptics.enabled,
+        help: 'Reenvia la vibracion que el juego le manda al mando virtual.' },
+      { path: 'haptics.buttonFeedback', label: 'Al pulsar botones', type: 'toggle',
+        showIf: (s) => s.haptics.enabled },
+    ],
+  },
+  {
+    id: 'display',
+    title: 'Pantalla y red',
+    items: [
+      { path: 'sendRate', label: 'Frecuencia de envio', type: 'range',
+        min: 30, max: 250, step: 10, unit: ' Hz',
+        help: '120 Hz esta bien para casi todo. Bajalo si tu WiFi es inestable.' },
+      { path: 'display.keepAwake', label: 'Mantener pantalla encendida', type: 'toggle' },
+      { path: 'display.fullscreen', label: 'Pantalla completa', type: 'toggle' },
+      { path: 'display.showHud', label: 'Mostrar barra superior', type: 'toggle' },
+    ],
+  },
+];

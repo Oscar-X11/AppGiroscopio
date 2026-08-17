@@ -1,0 +1,27 @@
+{
+  "id": "simwheel",
+  "name": "Sim Wheel (volante + pedales separados)",
+  "axes": {
+    "steering": { "target": "LX" },
+    "throttle": { "target": "RT", "mode": "trigger" },
+    "brake":    { "target": "LT", "mode": "trigger" },
+    "look_x":   { "target": "RX" },
+    "look_y":   { "target": "RY" },
+    "air":      { "target": "LY", "mode": "full" }
+  },
+  "buttons": {
+    "handbrake": "A",
+    "shift_up": "RB",
+    "shift_down": "LB",
+    "horn": "LS",
+    "camera": "RS",
+    "start": "START",
+    "back": "BACK",
+    "custom1": "X",
+    "custom2": "Y",
+    "custom3": "B",
+    "custom4": "DPAD_UP",
+    "custom5": "DPAD_DOWN",
+    "custom6": "DPAD_LEFT"
+  }
+}

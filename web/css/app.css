@@ -1,0 +1,618 @@
+/* AppGiroscopio — interfaz del celular.
+   Pensada para horizontal, dedos gordos y luz de dia. Todo lo que se toca mide
+   al menos 48 px y nada usa hover, que en tactil no existe. */
+
+:root {
+  --bg: #0b0d14;
+  --bg-2: #131725;
+  --panel: rgba(19, 23, 37, 0.94);
+  --line: rgba(255, 255, 255, 0.10);
+  --text: #e8ecf6;
+  --muted: #8791a8;
+  --accent: #22d3ee;
+  --accent-2: #a855f7;
+  --good: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --btn: rgba(255, 255, 255, 0.07);
+  --btn-active: var(--accent);
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Ningun gesto del navegador debe robarle el toque a un control. */
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 15% 100%, rgba(34, 211, 238, 0.10), transparent 60%),
+    radial-gradient(900px 500px at 85% 0%, rgba(168, 85, 247, 0.10), transparent 60%),
+    var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ── Pantalla de arranque ─────────────────────────────────────────────── */
+.gate {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #0b0d14, #141a2c);
+  padding: 20px;
+}
+.gate[hidden] { display: none; }
+
+.gate-card {
+  width: min(460px, 100%);
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 26px 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.gate-title { margin: 0; font-size: 26px; letter-spacing: 0.5px; font-weight: 800; }
+.gate-title span { color: var(--accent); }
+.gate-sub { margin: 6px 0 18px; color: var(--muted); font-size: 14px; }
+
+.gate-status {
+  font-size: 13px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 16px;
+}
+.gate-status.ok { color: var(--good); border-color: rgba(52, 211, 153, 0.35); }
+.gate-status.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.35); }
+
+.gate-button {
+  width: 100%;
+  padding: 16px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #04121a;
+  background: linear-gradient(135deg, var(--accent), #4ade80);
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.gate-button.small { width: auto; padding: 10px 16px; font-size: 14px; }
+.gate-button:active { transform: scale(0.985); }
+
+.gate-hint { margin: 14px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.gate-error {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--bad);
+  text-align: left;
+  line-height: 1.5;
+}
+
+/* ── Barra superior ───────────────────────────────────────────────────── */
+.hud {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, rgba(11, 13, 20, 0.92), rgba(11, 13, 20, 0));
+  font-size: 12px;
+  overflow: hidden;
+}
+body.hud-hidden .hud { display: none; }
+
+.hud-btn {
+  min-width: 38px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.hud-btn:active { background: rgba(255, 255, 255, 0.16); }
+.hud-btn.on { background: rgba(34, 211, 238, 0.22); border-color: var(--accent); }
+
+.hud-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bad);
+  box-shadow: 0 0 8px currentColor;
+  color: var(--bad);
+}
+.hud-chip.state-connecting .dot { background: var(--warn); color: var(--warn); }
+.hud-chip.state-open .dot { background: var(--good); color: var(--good); }
+.hud-chip.laggy { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+
+.hud-pc {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  max-width: 14vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* En pantallas angostas el nombre de la PC es lo primero que sobra. */
+@media (max-width: 760px) {
+  .hud-pc { display: none; }
+}
+
+.hud-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 34px;
+  max-width: 22vw;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--btn);
+  color: var(--text);
+  font-size: 12px;
+  padding: 0 6px;
+}
+
+/* ── Zona de juego ────────────────────────────────────────────────────── */
+.playfield { position: fixed; inset: 0; z-index: 10; }
+
+.ctl {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--y);
+  transform: scale(var(--scale));
+  transform-origin: left bottom;
+}
+.ctl[hidden] { display: none; }
+
+body.layout-wheel .only-gamepad,
+body.layout-gamepad .only-wheel { display: none; }
+
+/* ── Volante ──────────────────────────────────────────────────────────── */
+.ctl-wheel { width: 46vh; height: 46vh; min-width: 190px; min-height: 190px; }
+.wheel { width: 100%; height: 100%; will-change: transform; }
+.wheel svg { width: 100%; height: 100%; display: block; }
+
+.w-rim { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 16; }
+.w-inner { fill: rgba(11, 13, 20, 0.55); stroke: rgba(255, 255, 255, 0.06); stroke-width: 2; }
+.w-spoke { stroke: rgba(255, 255, 255, 0.22); stroke-width: 13; stroke-linecap: round; }
+.w-hub { fill: rgba(255, 255, 255, 0.10); stroke: rgba(255, 255, 255, 0.18); stroke-width: 2; }
+.w-mark { fill: var(--accent); }
+
+.wheel.is-active .w-rim { stroke: rgba(34, 211, 238, 0.5); }
+.wheel.at-limit .w-rim { stroke: rgba(248, 113, 113, 0.65); }
+
+/* ── Sticks ───────────────────────────────────────────────────────────── */
+.ctl-stick { width: 34vh; height: 34vh; min-width: 140px; min-height: 140px; }
+.stick {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+  display: grid;
+  place-items: center;
+}
+.stick.is-active { border-color: var(--accent); }
+.stick-knob {
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  will-change: transform;
+}
+
+/* ── Camara ───────────────────────────────────────────────────────────── */
+.ctl-look { width: 30vw; height: 26vh; }
+.lookpad {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.lookpad.is-active { border-color: var(--accent); color: var(--accent); }
+
+/* ── Pedales ──────────────────────────────────────────────────────────── */
+.ctl-pedals { display: flex; gap: 8px; height: 56vh; }
+.pedal {
+  position: relative;
+  width: 58px;
+  height: 100%;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+.pedal-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0%;
+  background: linear-gradient(0deg, rgba(52, 211, 153, 0.55), rgba(52, 211, 153, 0.15));
+  will-change: height;
+}
+.pedal-brake .pedal-fill { background: linear-gradient(0deg, rgba(248, 113, 113, 0.55), rgba(248, 113, 113, 0.15)); }
+.pedal-label {
+  position: absolute;
+  bottom: 10px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.55);
+  writing-mode: vertical-rl;
+}
+.pedal-value {
+  position: absolute;
+  top: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.75);
+}
+.pedal.is-active { border-color: var(--accent); }
+
+/* ── Botones ──────────────────────────────────────────────────────────── */
+.btn {
+  border: 1px solid var(--line);
+  background: var(--btn);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: var(--radius);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  backdrop-filter: blur(2px);
+}
+.btn small { font-size: 8px; font-weight: 600; opacity: 0.6; letter-spacing: 1px; }
+.btn.is-active {
+  background: rgba(34, 211, 238, 0.28);
+  border-color: var(--accent);
+  color: #eafcff;
+}
+
+.btn-round { width: 60px; height: 60px; border-radius: 50%; font-size: 17px; }
+.btn-wide { width: 74px; height: 46px; }
+.btn-pill { width: 104px; height: 44px; border-radius: 22px; font-size: 11px; }
+.btn-paddle { width: 62px; height: 84px; font-size: 18px; }
+.btn-square { width: 62px; height: 62px; font-size: 20px; }
+.btn-small { width: 50px; height: 40px; font-size: 11px; }
+.btn-tiny { width: 44px; height: 34px; font-size: 13px; }
+
+.ctl-actions { width: 190px; height: 190px; position: absolute; }
+.ctl-actions .btn { position: absolute; }
+.btn-y { left: 65px; top: 0; }
+.btn-x { left: 0; top: 65px; }
+.btn-b { left: 130px; top: 65px; }
+.btn-a { left: 65px; top: 130px; }
+
+.ctl-shoulders {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 8px;
+}
+.ctl-car,
+.ctl-shift,
+.ctl-air,
+.ctl-system { display: flex; gap: 8px; }
+.ctl-car { flex-direction: column; }
+.ctl-shift { flex-direction: column; }
+.ctl-air { flex-direction: column; }
+.ctl-custom { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; }
+
+/* ── D-pad ────────────────────────────────────────────────────────────── */
+.dpad { position: relative; width: 150px; height: 150px; }
+.dpad-btn {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  border: 1px solid var(--line);
+  background: var(--btn);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.dpad-up { left: 50px; top: 0; border-radius: 12px 12px 0 0; }
+.dpad-down { left: 50px; top: 100px; border-radius: 0 0 12px 12px; }
+.dpad-left { left: 0; top: 50px; border-radius: 12px 0 0 12px; }
+.dpad-right { left: 100px; top: 50px; border-radius: 0 12px 12px 0; }
+.dpad-btn.is-active { background: rgba(34, 211, 238, 0.28); border-color: var(--accent); }
+
+/* ── Lectura de calibracion ───────────────────────────────────────────── */
+.calibration {
+  position: fixed;
+  left: 8px;
+  top: 46px;
+  z-index: 45;
+  opacity: 0.94;
+  /* Es solo lectura: los toques tienen que llegar al control que esta debajo. */
+  pointer-events: none;
+  min-width: 230px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.calibration[hidden] { display: none; }
+.cal-row { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.cal-row span { color: var(--muted); }
+.cal-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cal-bar::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.cal-bar i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+/* ── Panel de ajustes ─────────────────────────────────────────────────── */
+.settings {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 55;
+  width: min(420px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  backdrop-filter: blur(14px);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.5);
+}
+.settings[hidden] { display: none; }
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-head h2 { margin: 0; font-size: 16px; }
+
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  touch-action: pan-x;
+}
+.settings-tab {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--btn);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-tab.on { background: rgba(34, 211, 238, 0.18); border-color: var(--accent); color: var(--text); }
+
+.settings-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px 20px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.field { padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.field-label { font-size: 13px; }
+.field-value { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.field-help { margin: 5px 0 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+input[type="range"] {
+  width: 100%;
+  margin-top: 10px;
+  height: 26px;
+  background: transparent;
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+}
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
+input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--accent); }
+
+select.field-select,
+input.field-text {
+  width: 100%;
+  margin-top: 8px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.switch {
+  position: relative;
+  width: 50px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.switch.on { background: rgba(34, 211, 238, 0.28); border-color: var(--accent); }
+.switch.on::after { transform: translateX(22px); background: var(--accent); }
+
+.settings-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.settings-version { font-size: 11px; color: var(--muted); }
+
+.ghost-btn {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+.stat {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+.stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 10px; color: var(--muted); letter-spacing: 0.5px; }
+
+/* ── Editor de disposicion ────────────────────────────────────────────── */
+body.editing .ctl {
+  outline: 1px dashed rgba(34, 211, 238, 0.55);
+  outline-offset: 4px;
+}
+body.editing .ctl.selected { outline: 2px solid var(--accent); }
+body.editing .ctl { opacity: 0.92; }
+
+.edit-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 94vw;
+}
+.edit-bar[hidden] { display: none; }
+.edit-bar input[type="range"] { width: 130px; margin: 0; }
+
+/* ── Aviso flotante ───────────────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 70;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  max-width: 90vw;
+  text-align: center;
+  pointer-events: none;  /* un aviso pasajero no debe tapar un boton */
+}
+.toast[hidden] { display: none; }
+
+/* En pantallas bajas (celular en horizontal) todo se compacta un poco. */
+@media (max-height: 420px) {
+  .ctl-wheel { width: 40vh; height: 40vh; }
+  .btn-round { width: 52px; height: 52px; }
+  .pedal { width: 50px; }
+}

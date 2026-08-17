@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AppGiroscopio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="layout-wheel">
+
+<!-- ── Pantalla de arranque ─────────────────────────────────────────────── -->
+<section id="gate" class="gate">
+  <div class="gate-card">
+    <h1 class="gate-title">App<span>Giroscopio</span></h1>
+    <p class="gate-sub">Tu celular es el mando. Y el volante.</p>
+
+    <div id="gate-status" class="gate-status">Buscando la PC…</div>
+
+    <button id="gate-start" class="gate-button">Empezar</button>
+
+    <p id="gate-hint" class="gate-hint">
+      Al tocar Empezar se pedira permiso para usar los sensores de movimiento.
+      Hace falta para los modos de inclinacion y Gyro Wheel.
+    </p>
+
+    <div id="gate-error" class="gate-error" hidden></div>
+  </div>
+</section>
+
+<!-- ── Barra superior ───────────────────────────────────────────────────── -->
+<header id="hud" class="hud">
+  <button class="hud-btn" id="btn-settings" aria-label="Ajustes">⚙</button>
+  <span class="hud-chip" id="hud-conn"><i class="dot"></i><span id="hud-rtt">--</span></span>
+  <span class="hud-pc" id="hud-pc">—</span>
+  <select class="hud-select" id="profile-select" aria-label="Perfil de juego"></select>
+  <select class="hud-select" id="mode-select" aria-label="Modo de direccion">
+    <option value="wheel">Volante</option>
+    <option value="tilt">Inclinacion</option>
+    <option value="gyro">Giroscopio</option>
+    <option value="gyrowheel">Gyro Wheel</option>
+  </select>
+  <button class="hud-btn" id="btn-layout" aria-label="Cambiar disposicion">🎮</button>
+  <button class="hud-btn" id="btn-calibrate" aria-label="Calibrar">◎</button>
+  <button class="hud-btn" id="btn-edit" aria-label="Editar disposicion">✥</button>
+</header>
+
+<!-- ── Zona de juego ────────────────────────────────────────────────────── -->
+<main id="playfield" class="playfield">
+
+  <!-- Volante -->
+  <div class="ctl ctl-wheel only-wheel" data-ctl="wheel" style="--x:0.5%; --y:3%; --scale:1">
+    <div class="wheel" id="wheel">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="w-rim" cx="100" cy="100" r="88"/>
+        <circle class="w-inner" cx="100" cy="100" r="70"/>
+        <path class="w-spoke" d="M100 100 L100 22"/>
+        <path class="w-spoke" d="M100 100 L32 138"/>
+        <path class="w-spoke" d="M100 100 L168 138"/>
+        <circle class="w-hub" cx="100" cy="100" r="26"/>
+        <rect class="w-mark" x="96" y="8" width="8" height="22" rx="3"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Sticks (modo mando) -->
+  <div class="ctl ctl-stick only-gamepad" data-ctl="stick-left" style="--x:1%; --y:4%; --scale:1" data-gp="1%,4%,1">
+    <div class="stick" id="stick-left"><div class="stick-knob"></div></div>
+  </div>
+  <div class="ctl ctl-stick only-gamepad" data-ctl="stick-right" style="--x:82%; --y:4%; --scale:1" data-gp="82%,4%,1">
+    <div class="stick" id="stick-right"><div class="stick-knob"></div></div>
+  </div>
+
+  <!-- Area de camara -->
+  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:48%; --scale:1">
+    <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
+  </div>
+
+  <!-- Pedales -->
+  <div class="ctl ctl-pedals" data-ctl="pedals" style="--x:84%; --y:3%; --scale:1" data-gp="88%,44%,0.8">
+    <div class="pedal pedal-brake" id="pedal-brake">
+      <div class="pedal-fill"></div>
+      <span class="pedal-label">FRENO</span>
+      <span class="pedal-value">0%</span>
+    </div>
+    <div class="pedal pedal-throttle" id="pedal-throttle">
+      <div class="pedal-fill"></div>
+      <span class="pedal-label">GAS</span>
+      <span class="pedal-value">0%</span>
+    </div>
+  </div>
+
+  <!-- D-pad -->
+  <div class="ctl ctl-dpad" data-ctl="dpad" style="--x:36%; --y:3%; --scale:1" data-gp="18%,42%,1">
+    <div class="dpad">
+      <button class="dpad-btn dpad-up" data-btn="dpad_up">▲</button>
+      <button class="dpad-btn dpad-left" data-btn="dpad_left">◀</button>
+      <button class="dpad-btn dpad-right" data-btn="dpad_right">▶</button>
+      <button class="dpad-btn dpad-down" data-btn="dpad_down">▼</button>
+    </div>
+  </div>
+
+  <!-- Botones de accion -->
+  <div class="ctl ctl-actions only-gamepad" data-ctl="actions" style="--x:60%; --y:30%; --scale:1" data-gp="60%,30%,1">
+    <button class="btn btn-round btn-a" data-btn="a">A</button>
+    <button class="btn btn-round btn-b" data-btn="b">B</button>
+    <button class="btn btn-round btn-x" data-btn="x">X</button>
+    <button class="btn btn-round btn-y" data-btn="y">Y</button>
+  </div>
+
+  <!-- Hombros -->
+  <div class="ctl ctl-shoulders only-gamepad" data-ctl="shoulders" style="--x:41%; --y:4%; --scale:1" data-gp="41%,4%,1">
+    <button class="btn btn-wide" data-btn="lb">LB</button>
+    <button class="btn btn-wide" data-btn="rb">RB</button>
+    <button class="btn btn-wide" data-btn="l3">L3</button>
+    <button class="btn btn-wide" data-btn="r3">R3</button>
+  </div>
+
+  <!-- Controles del auto -->
+  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:23%; --y:3%; --scale:1">
+    <button class="btn btn-pill" data-btn="handbrake">FRENO&nbsp;MANO</button>
+    <button class="btn btn-pill" data-btn="horn">CLAXON</button>
+    <button class="btn btn-pill" data-btn="camera">CAMARA</button>
+  </div>
+
+  <!-- Cambios -->
+  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:74%; --y:3%; --scale:1">
+    <button class="btn btn-paddle" data-btn="shift_up">▲<small>SUBIR</small></button>
+    <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
+  </div>
+
+  <!-- Controles de aire -->
+  <div class="ctl ctl-air" data-ctl="air" style="--x:68%; --y:48%; --scale:1" data-gp="33%,60%,0.9" hidden>
+    <button class="btn btn-square" data-btn="air_up">⤒<small>AIRE</small></button>
+    <button class="btn btn-square" data-btn="air_down">⤓<small>AIRE</small></button>
+  </div>
+
+  <!-- Botones personalizados -->
+  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:3%; --scale:1" data-gp="41%,32%,0.9">
+    <button class="btn btn-small" data-btn="custom1">C1</button>
+    <button class="btn btn-small" data-btn="custom2">C2</button>
+    <button class="btn btn-small" data-btn="custom3">C3</button>
+    <button class="btn btn-small" data-btn="custom4">C4</button>
+    <button class="btn btn-small" data-btn="custom5">C5</button>
+    <button class="btn btn-small" data-btn="custom6">C6</button>
+  </div>
+
+  <!-- Menu / start -->
+  <div class="ctl ctl-system" data-ctl="system" style="--x:55%; --y:26%; --scale:1" data-gp="41%,55%,1">
+    <button class="btn btn-tiny" data-btn="back">◱</button>
+    <button class="btn btn-tiny" data-btn="start">☰</button>
+    <button class="btn btn-tiny" data-btn="guide">◉</button>
+  </div>
+
+</main>
+
+<!-- ── Lectura de calibracion ───────────────────────────────────────────── -->
+<div id="calibration" class="calibration" hidden>
+  <div class="cal-row"><span>Direccion</span><b id="cal-steer">0.000</b></div>
+  <div class="cal-row"><span>Angulo</span><b id="cal-angle">0°</b></div>
+  <div class="cal-row"><span>Gas / Freno</span><b id="cal-pedals">0.00 / 0.00</b></div>
+  <div class="cal-row"><span>Sensor</span><b id="cal-sensor">--</b></div>
+  <div class="cal-bar"><i id="cal-fill"></i></div>
+</div>
+
+<!-- ── Panel de ajustes ─────────────────────────────────────────────────── -->
+<aside id="settings" class="settings" hidden>
+  <div class="settings-head">
+    <h2>Ajustes</h2>
+    <button class="hud-btn" id="settings-close" aria-label="Cerrar">✕</button>
+  </div>
+  <nav class="settings-tabs" id="settings-tabs"></nav>
+  <div class="settings-body" id="settings-body"></div>
+  <div class="settings-foot">
+    <button class="ghost-btn" id="btn-reset">Restablecer todo</button>
+    <span class="settings-version" id="settings-version"></span>
+  </div>
+</aside>
+
+<!-- ── Barra del editor de disposicion ──────────────────────────────────── -->
+<div id="edit-bar" class="edit-bar" hidden>
+  <span>Arrastra los controles. Toca uno y usa la barra para cambiar su tamanio.</span>
+  <input type="range" id="edit-scale" min="0.6" max="1.8" step="0.05" value="1">
+  <button class="ghost-btn" id="edit-reset">Disposicion original</button>
+  <button class="gate-button small" id="edit-done">Listo</button>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

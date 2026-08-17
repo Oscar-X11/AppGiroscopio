@@ -1,0 +1,415 @@
+"""Servidor del receptor: sirve la app al celular y traduce sus paquetes al
+mando virtual.
+
+Todo el camino critico esta pensado para no meter retraso:
+
+* WebSocket **sin compresion** (permessage-deflate agrega copias y CPU).
+* `TCP_NODELAY` en el socket, para que un paquete de 26 bytes salga solito en
+  vez de esperar al algoritmo de Nagle.
+* Nada de colas: cada paquete se decodifica, se aplica y se manda al driver en
+  el mismo `await`. Si llegan dos paquetes juntos, gana el ultimo.
+* El eco (`pong`) se manda de vuelta al momento para que el celular pueda medir
+  el RTT real y mostrarlo en pantalla.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import socket
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from . import protocol
+from .gamepad import AXIS_NAMES, BUTTON_NAMES, VirtualPad, VirtualPadError, create_pad
+from .profiles import ProfileError, ProfileStore
+
+log = logging.getLogger(__name__)
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+#: Si no llega ningun paquete en este tiempo, damos por muerta la conexion y
+#: soltamos todos los controles. Sin esto, un celular que se desconecta a fondo
+#: dejaria el acelerador pegado.
+INPUT_TIMEOUT = 0.5
+
+
+@dataclass
+class SessionStats:
+    packets: int = 0
+    dropped: int = 0
+    out_of_order: int = 0
+    last_seq: int = -1
+    last_packet_at: float = 0.0
+    connected_at: float = field(default_factory=time.monotonic)
+    rate: float = 0.0
+    _window_start: float = field(default_factory=time.monotonic)
+    _window_packets: int = 0
+
+    def record(self, seq: int) -> None:
+        now = time.monotonic()
+        self.packets += 1
+        self.last_packet_at = now
+
+        if self.last_seq >= 0:
+            gap = (seq - self.last_seq) & 0xFF
+            if gap == 0:
+                self.out_of_order += 1
+            elif gap > 1:
+                # gap-1 paquetes se perdieron; arriba de 32 asumimos que fue una
+                # reconexion o un salto raro, no perdida real.
+                if gap < 32:
+                    self.dropped += gap - 1
+        self.last_seq = seq
+
+        self._window_packets += 1
+        elapsed = now - self._window_start
+        if elapsed >= 1.0:
+            self.rate = self._window_packets / elapsed
+            self._window_packets = 0
+            self._window_start = now
+
+    def to_dict(self) -> dict:
+        return {
+            "packets": self.packets,
+            "dropped": self.dropped,
+            "outOfOrder": self.out_of_order,
+            "rate": round(self.rate, 1),
+            "uptime": round(time.monotonic() - self.connected_at, 1),
+        }
+
+
+class Session:
+    """Un celular conectado, con su mando virtual asociado."""
+
+    def __init__(self, ws: web.WebSocketResponse, pad: VirtualPad, owns_pad: bool, remote: str) -> None:
+        self.ws = ws
+        self.pad = pad
+        self.owns_pad = owns_pad
+        self.remote = remote
+        self.stats = SessionStats()
+        self.state = protocol.PadState()
+        self.device_name = "?"
+
+
+class Receiver:
+    def __init__(self, config: "ReceiverConfig") -> None:
+        self.config = config
+        self.profiles = ProfileStore(config.user_dir / "profiles")
+        profile = self.profiles.get(config.profile_id) if config.profile_id else None
+        self.profile = profile or self.profiles.default()
+
+        self.pad: VirtualPad | None = None
+        self.sessions: set[Session] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._watchdog: asyncio.Task | None = None
+
+    # -- ciclo de vida ----------------------------------------------------
+    def start_pad(self) -> None:
+        self.pad = create_pad(self.config.backend)
+        log.info("mando virtual listo (backend: %s)", self.pad.backend)
+
+    def stop_pad(self) -> None:
+        if self.pad is not None:
+            self.pad.close()
+            self.pad = None
+
+    def build_app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_get("/ws", self.ws_handler)
+        app.router.add_get("/api/status", self.api_status)
+        app.router.add_get("/api/profiles", self.api_profiles)
+        app.router.add_post("/api/profiles", self.api_save_profile)
+        app.router.add_post("/api/profiles/select", self.api_select_profile)
+        app.router.add_delete("/api/profiles/{pid}", self.api_delete_profile)
+        app.router.add_get("/", self._index)
+        app.router.add_static("/", WEB_DIR, show_index=False)
+        app.on_startup.append(self._on_startup)
+        app.on_cleanup.append(self._on_cleanup)
+        return app
+
+    async def _on_startup(self, app: web.Application) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._watchdog = asyncio.create_task(self._watchdog_loop())
+
+    async def _on_cleanup(self, app: web.Application) -> None:
+        if self._watchdog is not None:
+            self._watchdog.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._watchdog
+
+    async def _index(self, request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(
+            WEB_DIR / "index.html",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    # -- WebSocket --------------------------------------------------------
+    async def ws_handler(self, request: web.Request) -> web.StreamResponse:
+        ws = web.WebSocketResponse(max_msg_size=8192, compress=False, heartbeat=None)
+        await ws.prepare(request)
+
+        sock = request.transport.get_extra_info("socket") if request.transport else None
+        if sock is not None:
+            with contextlib.suppress(OSError):
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+        remote = request.remote or "?"
+        pad, owns_pad = self._acquire_pad()
+        if pad is None:
+            await ws.send_json({"type": "error", "message": "no hay mando virtual disponible"})
+            await ws.close()
+            return ws
+
+        session = Session(ws, pad, owns_pad, remote)
+        self.sessions.add(session)
+        pad.on_rumble(lambda large, small: self._forward_rumble(session, large, small))
+        log.info("celular conectado desde %s (%d en total)", remote, len(self.sessions))
+
+        await ws.send_json({
+            "type": "hello",
+            "protocol": protocol.PROTOCOL_VERSION,
+            "pcName": self.config.pc_name,
+            "backend": pad.backend,
+            "profile": self.profile.to_dict(),
+            "profiles": [{"id": p.id, "name": p.name} for p in self.profiles.list()],
+            "buttons": protocol.BUTTONS,
+            "axes": protocol.AXES,
+            "multiController": self.config.multi_controller,
+        })
+
+        try:
+            async for msg in ws:
+                if msg.type == WSMsgType.BINARY:
+                    self._handle_binary(session, msg.data)
+                elif msg.type == WSMsgType.TEXT:
+                    await self._handle_text(session, msg.data)
+                elif msg.type == WSMsgType.ERROR:
+                    log.warning("error en el WebSocket de %s: %s", remote, ws.exception())
+        finally:
+            pad.on_rumble(None)
+            self.sessions.discard(session)
+            pad.reset()
+            if owns_pad:
+                pad.close()
+            log.info("celular desconectado de %s (%d en total)", remote, len(self.sessions))
+
+        return ws
+
+    def _handle_binary(self, session: Session, data: bytes) -> None:
+        if not data:
+            return
+        kind = data[0]
+
+        if kind == protocol.MSG_STATE:
+            try:
+                state = protocol.decode_state(data)
+            except protocol.ProtocolError as exc:
+                log.debug("paquete de estado invalido: %s", exc)
+                return
+            session.state = state
+            session.stats.record(state.seq)
+            self.profile.apply(state, session.pad)
+            session.pad.flush()
+            # El eco viaja en el mismo turno del event loop: es lo que el
+            # celular usa para medir el retraso de ida y vuelta.
+            self._send_nowait(session, protocol.encode_pong(state.seq, state.t_client))
+
+        elif kind == protocol.MSG_PING:
+            try:
+                seq, t_client = protocol.decode_ping(data)
+            except protocol.ProtocolError:
+                return
+            self._send_nowait(session, protocol.encode_pong(seq, t_client))
+
+    async def _handle_text(self, session: Session, raw: str) -> None:
+        try:
+            msg = json.loads(raw)
+        except json.JSONDecodeError:
+            return
+        kind = msg.get("type")
+
+        if kind == "identify":
+            session.device_name = str(msg.get("device") or "?")[:64]
+            log.info("dispositivo %s identificado como '%s'", session.remote, session.device_name)
+
+        elif kind == "selectProfile":
+            profile = self.profiles.get(str(msg.get("id")))
+            if profile is not None:
+                self._set_profile(profile)
+                await self._broadcast_json({"type": "profile", "profile": profile.to_dict()})
+
+        elif kind == "ping":
+            await session.ws.send_json({"type": "pong", "t": msg.get("t")})
+
+    def _send_nowait(self, session: Session, payload: bytes) -> None:
+        """Manda sin esperar. Si el buffer de salida se acumula, mejor tirar el
+        eco que dejar que crezca la cola y aparezca retraso."""
+        task = asyncio.ensure_future(session.ws.send_bytes(payload))
+        task.add_done_callback(_swallow)
+
+    def _forward_rumble(self, session: Session, large: int, small: int) -> None:
+        """El juego pidio vibracion al mando virtual; se la pasamos al celular.
+
+        ViGEm llama esto desde un hilo propio, por eso hay que saltar al event
+        loop con `call_soon_threadsafe`.
+        """
+        loop = self._loop
+        if loop is None or session.ws.closed:
+            return
+        payload = protocol.encode_rumble(large, small)
+        loop.call_soon_threadsafe(self._send_nowait, session, payload)
+
+    # -- perfiles / API ---------------------------------------------------
+    def _set_profile(self, profile) -> None:
+        self.profile = profile
+        self.config.profile_id = profile.id
+        self.config.save()
+        log.info("perfil activo: %s", profile.name)
+        if self.pad is not None:
+            self.pad.reset()
+
+    async def api_status(self, request: web.Request) -> web.StreamResponse:
+        return web.json_response({
+            "pcName": self.config.pc_name,
+            "backend": self.pad.backend if self.pad else None,
+            "profile": self.profile.to_dict(),
+            "multiController": self.config.multi_controller,
+            "clients": [
+                {
+                    "remote": s.remote,
+                    "device": s.device_name,
+                    "stats": s.stats.to_dict(),
+                    "steering": round(s.state.steering, 3),
+                    "throttle": round(s.state.throttle, 3),
+                    "brake": round(s.state.brake, 3),
+                }
+                for s in self.sessions
+            ],
+        })
+
+    async def api_profiles(self, request: web.Request) -> web.StreamResponse:
+        return web.json_response({
+            "active": self.profile.id,
+            "profiles": [p.to_dict() for p in self.profiles.list()],
+            "outputs": {"axes": list(AXIS_NAMES), "buttons": list(BUTTON_NAMES)},
+            "inputs": {"axes": protocol.AXES, "buttons": protocol.BUTTONS},
+        })
+
+    async def api_save_profile(self, request: web.Request) -> web.StreamResponse:
+        try:
+            data = await request.json()
+        except json.JSONDecodeError:
+            raise web.HTTPBadRequest(text="JSON invalido")
+        try:
+            profile = self.profiles.save(data)
+        except ProfileError as exc:
+            raise web.HTTPBadRequest(text=str(exc))
+        if profile.id == self.profile.id:
+            self.profile = profile
+        await self._broadcast_json({"type": "profile", "profile": self.profile.to_dict()})
+        return web.json_response(profile.to_dict())
+
+    async def api_select_profile(self, request: web.Request) -> web.StreamResponse:
+        try:
+            data = await request.json()
+        except json.JSONDecodeError:
+            raise web.HTTPBadRequest(text="JSON invalido")
+        profile = self.profiles.get(str(data.get("id")))
+        if profile is None:
+            raise web.HTTPNotFound(text="perfil no encontrado")
+        self._set_profile(profile)
+        await self._broadcast_json({"type": "profile", "profile": profile.to_dict()})
+        return web.json_response(profile.to_dict())
+
+    async def api_delete_profile(self, request: web.Request) -> web.StreamResponse:
+        pid = request.match_info["pid"]
+        if not self.profiles.delete(pid):
+            raise web.HTTPBadRequest(text="no se puede borrar (no existe o es de fabrica)")
+        if self.profile.id == pid:
+            self._set_profile(self.profiles.default())
+        return web.json_response({"ok": True})
+
+    async def _broadcast_json(self, payload: dict) -> None:
+        for session in list(self.sessions):
+            if not session.ws.closed:
+                with contextlib.suppress(Exception):
+                    await session.ws.send_json(payload)
+
+    # -- seguridad --------------------------------------------------------
+    def _acquire_pad(self) -> tuple[VirtualPad | None, bool]:
+        """Devuelve el mando para una sesion nueva y si es exclusivo de ella."""
+        if not self.config.multi_controller:
+            return self.pad, False
+        try:
+            return create_pad(self.config.backend), True
+        except VirtualPadError as exc:
+            log.error("no se pudo crear un mando extra: %s", exc)
+            return self.pad, False
+
+    async def _watchdog_loop(self) -> None:
+        """Suelta los controles de las sesiones que dejaron de mandar datos."""
+        while True:
+            await asyncio.sleep(INPUT_TIMEOUT / 2)
+            now = time.monotonic()
+            for session in list(self.sessions):
+                last = session.stats.last_packet_at
+                if last and now - last > INPUT_TIMEOUT:
+                    session.stats.last_packet_at = 0.0
+                    session.pad.reset()
+                    log.warning("sin datos de %s, controles liberados", session.remote)
+
+
+def _swallow(task: asyncio.Future) -> None:
+    with contextlib.suppress(Exception):
+        task.result()
+
+
+@dataclass
+class ReceiverConfig:
+    user_dir: Path
+    pc_name: str = "Mi PC"
+    port: int = 8443
+    host: str = "0.0.0.0"
+    backend: str = "auto"
+    profile_id: str = "forza"
+    multi_controller: bool = False
+    discovery: bool = True
+
+    @property
+    def config_path(self) -> Path:
+        return self.user_dir / "config.json"
+
+    @classmethod
+    def load(cls, user_dir: Path, **overrides) -> "ReceiverConfig":
+        user_dir.mkdir(parents=True, exist_ok=True)
+        data: dict = {}
+        path = user_dir / "config.json"
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                log.warning("no se pudo leer %s: %s", path, exc)
+        data.update({k: v for k, v in overrides.items() if v is not None})
+        known = {f for f in cls.__dataclass_fields__ if f != "user_dir"}
+        return cls(user_dir=user_dir, **{k: v for k, v in data.items() if k in known})
+
+    def save(self) -> None:
+        payload = {
+            "pc_name": self.pc_name,
+            "port": self.port,
+            "host": self.host,
+            "backend": self.backend,
+            "profile_id": self.profile_id,
+            "multi_controller": self.multi_controller,
+            "discovery": self.discovery,
+        }
+        with contextlib.suppress(OSError):
+            self.config_path.write_text(
+                json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+            )

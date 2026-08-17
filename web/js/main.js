@@ -1,0 +1,516 @@
+// Orquestador de la app del celular.
+//
+// Hay dos bucles separados a proposito:
+//
+//   * el bucle de **entrada** corre a `sendRate` Hz (120 por defecto) con
+//     setInterval, calcula la fisica del volante y manda el paquete;
+//   * el bucle de **dibujo** corre con requestAnimationFrame, a la frecuencia
+//     de la pantalla.
+//
+// Separarlos importa: si el control fuera de la mano del dibujo, un celular con
+// pantalla de 60 Hz mandaria como mucho 60 muestras por segundo, y ese techo se
+// siente al contravolantear. Asi el volante responde a 120 Hz aunque la
+// pantalla vaya a 60.
+
+import { Connection, defaultWebSocketUrl } from './net.js';
+import { Haptics } from './haptics.js';
+import { LayoutEditor } from './layout.js';
+import { Settings } from './settings.js';
+import { SettingsPanel } from './settings-ui.js';
+import { Sensors } from './sensors.js';
+import { SteeringEngine, MODES } from './steering.js';
+import { StateFrame, BUTTONS } from './protocol.js';
+import { ButtonControl, LookPad, PedalControl, StickControl, WheelControl, clamp } from './controls.js';
+import { pedalCurve, clamp11 } from './curves.js';
+
+const $ = (id) => document.getElementById(id);
+
+//: Aunque no cambie nada, se manda un paquete cada tanto para que el receptor
+//: sepa que seguimos vivos (su watchdog suelta los controles a los 500 ms).
+const KEEPALIVE_MS = 40;
+
+class App {
+  constructor() {
+    this.settings = new Settings();
+    this.sensors = new Sensors();
+    this.steering = new SteeringEngine(this.settings, this.sensors);
+    this.haptics = new Haptics(this.settings);
+    this.connection = new Connection(defaultWebSocketUrl());
+    this.frame = new StateFrame();
+
+    this.buttons = new Map();
+    this.pedals = {};
+    this.sticks = {};
+    this.air = 0;
+    this.look = { x: 0, y: 0 };
+
+    this.started = false;
+    this.wakeLock = null;
+    this._lastTick = performance.now();
+    this._lastSignature = '';
+    this._lastSentAt = 0;
+    this._inputTimer = null;
+
+    this.layout = new LayoutEditor($('playfield'), { onToast: (m) => this.toast(m) });
+  }
+
+  // ── arranque ──────────────────────────────────────────────────────────
+  init() {
+    this.layout.captureDefaults();
+    this.layout.setMode(this.settings.layout);
+    document.body.classList.toggle('layout-gamepad', this.settings.layout === 'gamepad');
+    document.body.classList.toggle('layout-wheel', this.settings.layout !== 'gamepad');
+
+    this._buildControls();
+    this._buildHud();
+    this._buildSettings();
+    this._wireConnection();
+    this._wireLifecycle();
+
+    this._checkEnvironment();
+    $('gate-start').addEventListener('click', () => this.start());
+    this._renderLoop();
+  }
+
+  /**
+   * Sin contexto seguro el navegador no entrega los sensores, y sin sensores
+   * la mitad de los modos no existen. Vale la pena decirlo antes de que el
+   * usuario descubra que "el giroscopio no funciona".
+   */
+  _checkEnvironment() {
+    const status = $('gate-status');
+    const error = $('gate-error');
+
+    if (!window.isSecureContext) {
+      status.textContent = 'Conexion no segura';
+      status.classList.add('bad');
+      error.hidden = false;
+      error.innerHTML =
+        'Esta pagina se abrio por <b>http</b>. Los navegadores solo dan acceso ' +
+        'al giroscopio en <b>https</b>.<br><br>Abre la direccion <b>https://</b> ' +
+        'que muestra el receptor en la PC y acepta el aviso de certificado. ' +
+        'El modo volante en pantalla si funciona asi, pero los modos de ' +
+        'inclinacion no.';
+    } else {
+      status.textContent = `Receptor en ${location.host}`;
+      status.classList.add('ok');
+    }
+  }
+
+  async start() {
+    if (this.started) return;
+    this.started = true;
+
+    if (Sensors.needsPermission()) {
+      const granted = await this.sensors.requestPermission();
+      if (!granted) {
+        this.toast('Sin permiso de sensores: solo funciona el volante en pantalla');
+      }
+    }
+    this.sensors.start();
+    this.sensors.calibrate();
+
+    if (this.settings.display.fullscreen) await this._enterFullscreen();
+    await this._lockOrientation();
+    await this._acquireWakeLock();
+
+    $('gate').hidden = true;
+    this.connection.connect();
+    this._startInputLoop();
+    this.haptics.play('connect');
+  }
+
+  async _enterFullscreen() {
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    } catch { /* iOS no lo permite; no es grave */ }
+  }
+
+  async _lockOrientation() {
+    try {
+      await screen.orientation.lock('landscape');
+    } catch { /* solo funciona en pantalla completa y en algunos navegadores */ }
+  }
+
+  /** Sin wake lock la pantalla se apaga a media carrera y se corta todo. */
+  async _acquireWakeLock() {
+    if (!this.settings.display.keepAwake || !('wakeLock' in navigator)) return;
+    try {
+      this.wakeLock = await navigator.wakeLock.request('screen');
+      this.wakeLock.addEventListener('release', () => { this.wakeLock = null; });
+    } catch { /* puede fallar con bateria baja */ }
+  }
+
+  // ── controles ─────────────────────────────────────────────────────────
+  _buildControls() {
+    this.wheel = new WheelControl($('wheel'), this.steering, {
+      onLimit: () => this.haptics.play('limit'),
+    });
+
+    this.pedals.throttle = new PedalControl($('pedal-throttle'), this.settings);
+    this.pedals.brake = new PedalControl($('pedal-brake'), this.settings);
+
+    this.sticks.left = new StickControl($('stick-left'));
+    this.sticks.right = new StickControl($('stick-right'));
+
+    this.lookpad = new LookPad($('lookpad'), this.settings, {
+      onChange: (x, y) => { this.look.x = x; this.look.y = y; },
+    });
+
+    for (const el of document.querySelectorAll('[data-btn]')) {
+      const name = el.dataset.btn;
+      if (!BUTTONS.includes(name)) continue;
+      this.buttons.set(name, new ButtonControl(el, name, {
+        onPress: (n) => this._onButton(n, true),
+        onRelease: (n) => this._onButton(n, false),
+      }));
+    }
+
+    this._applyAirVisibility();
+  }
+
+  _onButton(name, pressed) {
+    if (this.layout.editing) return;
+    this.frame.setButton(name, pressed);
+
+    if (pressed && this.settings.haptics.buttonFeedback) {
+      this.haptics.play(name === 'shift_up' || name === 'shift_down' ? 'shift' : 'press');
+    }
+
+    // Los controles de aire tambien alimentan el eje analogico, para los
+    // juegos que esperan un valor continuo en vez de dos botones.
+    if (name === 'air_up' || name === 'air_down') {
+      const direction = name === 'air_up' ? 1 : -1;
+      if (pressed) this.air = direction;
+      else if (!this.settings.air.cruise) this.air = 0;
+    }
+  }
+
+  _applyAirVisibility() {
+    const holder = document.querySelector('[data-ctl="air"]');
+    if (holder) holder.hidden = !this.settings.air.enabled;
+  }
+
+  // ── barra superior ────────────────────────────────────────────────────
+  _buildHud() {
+    $('btn-settings').addEventListener('click', () => this._toggleSettings());
+    $('settings-close').addEventListener('click', () => this._toggleSettings(false));
+
+    $('btn-calibrate').addEventListener('click', () => {
+      this.steering.calibrate();
+      this.haptics.play('tap');
+      this.toast('Centro fijado en la posicion actual');
+    });
+
+    $('btn-layout').addEventListener('click', () => {
+      const next = this.settings.layout === 'gamepad' ? 'wheel' : 'gamepad';
+      this.settings.set('layout', next);
+      document.body.classList.toggle('layout-gamepad', next === 'gamepad');
+      document.body.classList.toggle('layout-wheel', next !== 'gamepad');
+      this.layout.setMode(next);
+      this._releaseAll();
+      this.toast(next === 'gamepad' ? 'Modo mando' : 'Modo volante');
+    });
+
+    $('btn-edit').addEventListener('click', () => this._toggleEditor());
+    $('edit-done').addEventListener('click', () => this._toggleEditor(false));
+    $('edit-reset').addEventListener('click', () => this.layout.reset());
+    $('edit-scale').addEventListener('input', (e) => {
+      this.layout.scaleSelected(parseFloat(e.target.value));
+    });
+
+    const modeSelect = $('mode-select');
+    modeSelect.value = this.settings.steering.mode;
+    modeSelect.addEventListener('change', () => {
+      this.settings.set('steering.mode', modeSelect.value);
+      this.steering.calibrate();
+      this.panel?.render();
+      this.toast(`Direccion: ${modeSelect.selectedOptions[0].textContent}`);
+    });
+
+    $('profile-select').addEventListener('change', (e) => {
+      this.connection.sendJSON({ type: 'selectProfile', id: e.target.value });
+    });
+
+    document.body.classList.toggle('hud-hidden', !this.settings.display.showHud);
+  }
+
+  _toggleSettings(force) {
+    const panel = $('settings');
+    const open = force ?? panel.hidden;
+    panel.hidden = !open;
+    $('btn-settings').classList.toggle('on', open);
+    if (open) {
+      this._releaseAll();
+      this.panel.render();
+    }
+  }
+
+  _toggleEditor(force) {
+    const on = force ?? !this.layout.editing;
+    $('edit-bar').hidden = !on;
+    $('btn-edit').classList.toggle('on', on);
+    if (on) {
+      this._releaseAll();
+      this.layout.start();
+    } else {
+      this.layout.stop();
+    }
+  }
+
+  _buildSettings() {
+    this.panel = new SettingsPanel({
+      settings: this.settings,
+      connection: this.connection,
+      root: $('settings-body'),
+      tabsRoot: $('settings-tabs'),
+      onChange: (path) => this._onSettingChange(path),
+    });
+    $('settings-version').textContent = `protocolo v1 · ${location.host}`;
+    $('btn-reset').addEventListener('click', () => {
+      this.settings.reset();
+      this.panel.render();
+      this.toast('Ajustes restablecidos');
+    });
+  }
+
+  _onSettingChange(path) {
+    if (path === 'sendRate') this._startInputLoop();
+    if (path === 'air.enabled') this._applyAirVisibility();
+    if (path === 'display.showHud') {
+      document.body.classList.toggle('hud-hidden', !this.settings.display.showHud);
+    }
+    if (path === 'display.keepAwake') {
+      if (this.settings.display.keepAwake) this._acquireWakeLock();
+      else this.wakeLock?.release();
+    }
+    if (path === 'steering.mode') $('mode-select').value = this.settings.steering.mode;
+    if (path.startsWith('haptics') && !this.settings.haptics.enabled) this.haptics.stopRumble();
+    $('calibration').hidden = !this.settings.steering.calibrationHud;
+  }
+
+  // ── conexion ──────────────────────────────────────────────────────────
+  _wireConnection() {
+    const chip = $('hud-conn');
+
+    this.connection.addEventListener('state', (event) => {
+      const state = event.detail;
+      chip.className = `hud-chip state-${state}`;
+      if (state === 'open') {
+        this.haptics.play('connect');
+      } else if (state === 'closed') {
+        this.haptics.stopRumble();
+        this._releaseAll();
+        $('hud-rtt').textContent = '--';
+      }
+    });
+
+    this.connection.addEventListener('message', (event) => {
+      const msg = event.detail;
+      if (msg.type === 'hello') {
+        $('hud-pc').textContent = msg.pcName ?? '';
+        this._fillProfiles(msg.profiles, msg.profile?.id);
+        if (msg.backend === 'dummy') {
+          this.toast('El receptor no tiene driver de mando: los juegos no lo veran');
+        }
+      } else if (msg.type === 'profile') {
+        $('profile-select').value = msg.profile.id;
+      } else if (msg.type === 'error') {
+        this.toast(msg.message ?? 'Error del receptor');
+      }
+    });
+
+    this.connection.addEventListener('rumble', (event) => {
+      this.haptics.setRumble(event.detail.large, event.detail.small);
+    });
+  }
+
+  _fillProfiles(profiles, activeId) {
+    const select = $('profile-select');
+    select.textContent = '';
+    for (const profile of profiles ?? []) {
+      const option = document.createElement('option');
+      option.value = profile.id;
+      option.textContent = profile.name;
+      select.append(option);
+    }
+    if (activeId) select.value = activeId;
+  }
+
+  _wireLifecycle() {
+    // Si la app pasa a segundo plano, todo se suelta. Un boton pegado en un
+    // juego es lo peor que puede pasar.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this._releaseAll();
+        this.haptics.stopRumble();
+      } else if (this.started) {
+        this._acquireWakeLock();
+      }
+    });
+
+    window.addEventListener('blur', () => this._releaseAll());
+    window.addEventListener('resize', () => this.layout.apply());
+
+    // El service worker solo sirve para poder instalar la app en la pantalla
+    // de inicio. Con un certificado autofirmado los navegadores se niegan a
+    // registrarlo y escriben un error en la consola; es esperado y no afecta
+    // al control, que va por WebSocket.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  }
+
+  _releaseAll() {
+    for (const button of this.buttons.values()) button.release();
+    this.frame.clearButtons();
+    this.pedals.throttle?.reset();
+    this.pedals.brake?.reset();
+    this.sticks.left?.reset();
+    this.sticks.right?.reset();
+    this.look.x = 0;
+    this.look.y = 0;
+    if (!this.settings.air.cruise) this.air = 0;
+  }
+
+  // ── bucle de entrada ──────────────────────────────────────────────────
+  _startInputLoop() {
+    clearInterval(this._inputTimer);
+    const period = 1000 / clamp(this.settings.sendRate, 30, 250);
+    this._lastTick = performance.now();
+    this._inputTimer = setInterval(() => this._tick(), period);
+  }
+
+  _tick() {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this._lastTick) / 1000);
+    this._lastTick = now;
+
+    this.steering.update(dt);
+    this.lookpad.update(dt);
+    this._updateAir(dt);
+
+    const frame = this.frame;
+    const s = this.settings;
+
+    frame.steering = this.steering.output;
+
+    frame.throttle = pedalCurve(this.pedals.throttle.value, {
+      linearity: s.pedals.throttleLinearity,
+      deadzone: s.pedals.deadzone,
+      offset: s.pedals.offset,
+      maxOutput: s.pedals.maxOutput,
+    });
+    frame.brake = pedalCurve(this.pedals.brake.value, {
+      linearity: s.pedals.brakeLinearity,
+      deadzone: s.pedals.deadzone,
+      offset: s.pedals.offset,
+      maxOutput: s.pedals.maxOutput,
+    });
+
+    frame.stickX = this.sticks.left.x;
+    frame.stickY = this.sticks.left.y;
+
+    let lookX = this.look.x + this.sticks.right.x;
+    let lookY = this.look.y + this.sticks.right.y;
+
+    if (s.look.gyroAim && this.sensors.healthy) {
+      // El giro aporta velocidad, no posicion: se suma al valor del dedo para
+      // afinar la punteria sin dejar de poder arrastrar.
+      const scale = s.look.gyroAimScale / 220;
+      lookX += clamp11(-this.sensors.rate('z') * scale);
+      lookY += clamp11(this.sensors.rate('x') * scale);
+    }
+    if (s.look.invertY) lookY = -lookY;
+
+    frame.lookX = clamp11(lookX * s.look.sensitivity);
+    frame.lookY = clamp11(lookY * s.look.sensitivity);
+    frame.air = this.air;
+
+    this._send(now);
+  }
+
+  _updateAir(dt) {
+    const s = this.settings.air;
+    if (!s.enabled) { this.air = 0; return; }
+    if (s.gyroMode && this.sensors.healthy) {
+      // Se usa el eje X (inclinar adelante/atras) para no chocar con la
+      // direccion, que va por el eje Z.
+      const angle = this.sensors.angle('x');
+      this.air = clamp11(angle / Math.max(5, this.settings.steering.maxTilt));
+      this.frame.setButton('air_up', this.air > 0.5);
+      this.frame.setButton('air_down', this.air < -0.5);
+    }
+  }
+
+  /**
+   * Manda el frame. Si nada cambio desde el ultimo envio y el keepalive todavia
+   * no vence, se salta: en reposo la app deja de gastar radio y bateria sin
+   * que el receptor llegue a pensar que se corto.
+   */
+  _send(now) {
+    const signature = this.frame.signature();
+    const stale = now - this._lastSentAt >= KEEPALIVE_MS;
+    if (signature === this._lastSignature && !stale) return;
+    if (!this.connection.canSend) return;
+
+    if (this.connection.sendState(this.frame.encode(this.connection.now()))) {
+      this._lastSignature = signature;
+      this._lastSentAt = now;
+    }
+  }
+
+  // ── bucle de dibujo ───────────────────────────────────────────────────
+  _renderLoop() {
+    const draw = () => {
+      requestAnimationFrame(draw);
+      if (!this.started) return;
+
+      this.wheel.render();
+      this._renderHud();
+      if (this.settings.steering.calibrationHud) this._renderCalibration();
+    };
+    requestAnimationFrame(draw);
+  }
+
+  _renderHud() {
+    // El panel de ajustes muestra la frecuencia del sensor aunque la barra
+    // superior este oculta, asi que esto va antes de la salida temprana.
+    if (this.panel) this.panel.sensorRate = this.sensors.sampleRate;
+    if (!this.settings.display.showHud) return;
+
+    const stats = this.connection.stats();
+    $('hud-rtt').textContent = stats.state === 'open' ? `${stats.rtt} ms` : '--';
+    $('hud-conn').classList.toggle('laggy', stats.state === 'open' && stats.rtt > 25);
+  }
+
+  _renderCalibration() {
+    const box = $('calibration');
+    if (box.hidden) box.hidden = false;
+    const out = this.steering.output;
+    $('cal-steer').textContent = out.toFixed(3);
+    $('cal-angle').textContent = `${this.steering.angle.toFixed(1)}° / ${this.steering.maxAngle}°`;
+    $('cal-pedals').textContent = `${this.frame.throttle.toFixed(2)} / ${this.frame.brake.toFixed(2)}`;
+    $('cal-sensor').textContent = this.sensors.healthy
+      ? `${Math.round(this.sensors.sampleRate)} Hz`
+      : (this.steering.mode === MODES.WHEEL ? 'no se usa' : 'sin datos');
+
+    const fill = $('cal-fill');
+    const half = Math.abs(out) * 50;
+    fill.style.left = out >= 0 ? '50%' : `${50 - half}%`;
+    fill.style.width = `${half}%`;
+  }
+
+  // ── avisos ────────────────────────────────────────────────────────────
+  toast(message, ms = 2200) {
+    const el = $('toast');
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  }
+}
+
+const app = new App();
+app.init();
+window.appGiroscopio = app; // util para depurar desde la consola remota
