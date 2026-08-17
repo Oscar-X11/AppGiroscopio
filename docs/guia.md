@@ -110,6 +110,19 @@ offset esta muy alto, bajalo.
 - **Linealidad** separada para acelerador y freno: te deja tener un freno
   progresivo y un acelerador directo, o al reves.
 
+## Hombros y gatillos en modo volante
+
+Ademas de las paletas de cambio, el modo volante trae un grupo con **LB, RB, LT
+y RT** como botones sueltos, para los juegos que usan esos controles para otras
+cosas (nitro, mirar atras, menus rapidos).
+
+LB y RB son botones normales. **LT y RT llevan su pedal al 100%**: son un atajo
+digital al freno y al acelerador, no un control aparte. Puedes usar el boton o
+la barra indistintamente; gana el que este mas pisado, asi que no se estorban.
+
+En modo mando este grupo no aparece: ahi ya tienes los hombros en su sitio de
+siempre y los gatillos son los pedales.
+
 ## Modo mando
 
 El boton 🎮 de la barra superior cambia entre disposicion de volante y

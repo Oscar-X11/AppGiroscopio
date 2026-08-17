@@ -53,6 +53,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="cada celular conectado es un mando distinto",
     )
+    parser.add_argument(
+        "--min-press",
+        dest="min_press_ms",
+        type=int,
+        help="duracion minima de una pulsacion en ms (por defecto 60; 0 la desactiva)",
+    )
     parser.add_argument("--no-tls", action="store_true", help="servir por HTTP (sin sensores)")
     parser.add_argument("--no-qr", action="store_true", help="no dibujar el codigo QR")
     parser.add_argument("--user-dir", type=Path, default=DEFAULT_USER_DIR)
@@ -77,6 +83,7 @@ async def run(args: argparse.Namespace) -> int:
         backend=args.backend,
         profile_id=args.profile_id,
         multi_controller=args.multi_controller,
+        min_press_ms=args.min_press_ms,
     )
     if config.pc_name == "Mi PC":
         config.pc_name = _default_pc_name()
@@ -147,6 +154,7 @@ def _print_startup(config: ReceiverConfig, receiver: Receiver, url: str, *, show
     print(f"  Mando virtual {pad_backend}")
     print(f"  Perfil        {receiver.profile.name}")
     print(f"  Modo multi    {'si' if config.multi_controller else 'no'}")
+    print(f"  Pulsacion min {config.min_press_ms} ms")
     print()
     print("  Abre esta direccion en el navegador de tu celular:")
     print(f"      {url}")

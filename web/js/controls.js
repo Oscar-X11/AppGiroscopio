@@ -14,6 +14,24 @@ const MOVE_EVENT = HAS_RAW_UPDATE ? 'pointerrawupdate' : 'pointermove';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
+/**
+ * Captura el puntero sin dejar que un fallo rompa el control.
+ *
+ * `setPointerCapture` puede lanzar si el puntero ya no esta activo (el dedo se
+ * levanto entre el evento y el manejador, el navegador cancelo el gesto...).
+ * Antes esa excepcion cortaba el manejador antes de registrar la pulsacion, y
+ * el boton simplemente no respondia. La captura es una mejora, no un
+ * requisito: sin ella el control sigue funcionando mientras el dedo no se
+ * salga del elemento.
+ */
+function capture(element, pointerId) {
+  try {
+    element.setPointerCapture(pointerId);
+  } catch {
+    /* seguimos sin captura */
+  }
+}
+
 class PointerControl {
   constructor(element) {
     this.element = element;
@@ -36,7 +54,7 @@ class PointerControl {
   _down(event) {
     if (this.activePointer !== null) return;
     this.activePointer = event.pointerId;
-    this.element.setPointerCapture(event.pointerId);
+    capture(this.element, event.pointerId);
     this.element.classList.add('is-active');
     event.preventDefault();
     this.onDown(event);
@@ -266,7 +284,7 @@ export class ButtonControl {
     element.addEventListener('contextmenu', (e) => e.preventDefault());
 
     element.addEventListener('pointerdown', (event) => {
-      element.setPointerCapture(event.pointerId);
+      capture(element, event.pointerId);
       this._add(event.pointerId);
       event.preventDefault();
     });

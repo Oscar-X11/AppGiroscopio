@@ -20,12 +20,13 @@ import json
 import logging
 import socket
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
 from . import protocol
+from .buttons import DEFAULT_MIN_PRESS, ButtonStretcher
 from .gamepad import AXIS_NAMES, BUTTON_NAMES, VirtualPad, VirtualPadError, create_pad
 from .profiles import ProfileError, ProfileStore
 
@@ -87,7 +88,8 @@ class SessionStats:
 class Session:
     """Un celular conectado, con su mando virtual asociado."""
 
-    def __init__(self, ws: web.WebSocketResponse, pad: VirtualPad, owns_pad: bool, remote: str) -> None:
+    def __init__(self, ws: web.WebSocketResponse, pad: VirtualPad, owns_pad: bool,
+                 remote: str, min_press: float = DEFAULT_MIN_PRESS) -> None:
         self.ws = ws
         self.pad = pad
         self.owns_pad = owns_pad
@@ -95,6 +97,10 @@ class Session:
         self.stats = SessionStats()
         self.state = protocol.PadState()
         self.device_name = "?"
+        self.stretcher = ButtonStretcher(min_press)
+        self.release_timer = None
+        #: Mascara ya estirada, que es la que de verdad ve el juego.
+        self.effective_buttons = 0
 
 
 class Receiver:
@@ -166,7 +172,7 @@ class Receiver:
             await ws.close()
             return ws
 
-        session = Session(ws, pad, owns_pad, remote)
+        session = Session(ws, pad, owns_pad, remote, self.config.min_press_ms / 1000.0)
         self.sessions.add(session)
         pad.on_rumble(lambda large, small: self._forward_rumble(session, large, small))
         log.info("celular conectado desde %s (%d en total)", remote, len(self.sessions))
@@ -193,6 +199,8 @@ class Receiver:
                     log.warning("error en el WebSocket de %s: %s", remote, ws.exception())
         finally:
             pad.on_rumble(None)
+            if session.release_timer is not None:
+                session.release_timer.cancel()
             self.sessions.discard(session)
             pad.reset()
             if owns_pad:
@@ -214,8 +222,7 @@ class Receiver:
                 return
             session.state = state
             session.stats.record(state.seq)
-            self.profile.apply(state, session.pad)
-            session.pad.flush()
+            self._apply(session, state)
             # El eco viaja en el mismo turno del event loop: es lo que el
             # celular usa para medir el retraso de ida y vuelta.
             self._send_nowait(session, protocol.encode_pong(state.seq, state.t_client))
@@ -226,6 +233,37 @@ class Receiver:
             except protocol.ProtocolError:
                 return
             self._send_nowait(session, protocol.encode_pong(seq, t_client))
+
+    def _apply(self, session: Session, state: protocol.PadState) -> None:
+        """Traduce el estado al mando virtual, estirando las pulsaciones cortas."""
+        loop = self._loop
+        now = loop.time() if loop is not None else time.monotonic()
+
+        effective, next_check = session.stretcher.filter(state.buttons, now)
+        session.effective_buttons = effective
+        # `apply` lee los botones del estado, asi que se le pasa una copia con
+        # la mascara ya estirada en vez de tocar el estado original (que sigue
+        # siendo lo que el celular mando de verdad, util para diagnostico).
+        stretched = replace(state, buttons=effective)
+        self.profile.apply(stretched, session.pad)
+        session.pad.flush()
+
+        if session.release_timer is not None:
+            session.release_timer.cancel()
+            session.release_timer = None
+
+        if next_check is not None and loop is not None:
+            # Nadie mas va a soltar ese boton: si el celular no manda otro
+            # cambio, este temporizador es el unico que lo libera.
+            session.release_timer = loop.call_at(
+                next_check, self._release_stretched, session
+            )
+
+    def _release_stretched(self, session: Session) -> None:
+        session.release_timer = None
+        if session.ws.closed:
+            return
+        self._apply(session, session.state)
 
     async def _handle_text(self, session: Session, raw: str) -> None:
         try:
@@ -288,6 +326,11 @@ class Receiver:
                     "steering": round(s.state.steering, 3),
                     "throttle": round(s.state.throttle, 3),
                     "brake": round(s.state.brake, 3),
+                    # Lo que el juego ve, ya con las pulsaciones cortas estiradas.
+                    "buttons": [
+                        name for bit, name in enumerate(protocol.BUTTONS)
+                        if s.effective_buttons & (1 << bit)
+                    ],
                 }
                 for s in self.sessions
             ],
@@ -361,6 +404,7 @@ class Receiver:
                 last = session.stats.last_packet_at
                 if last and now - last > INPUT_TIMEOUT:
                     session.stats.last_packet_at = 0.0
+                    session.stretcher.reset()
                     session.pad.reset()
                     log.warning("sin datos de %s, controles liberados", session.remote)
 
@@ -380,6 +424,8 @@ class ReceiverConfig:
     profile_id: str = "forza"
     multi_controller: bool = False
     discovery: bool = True
+    #: Duracion minima de una pulsacion, en ms. Ver receiver/buttons.py.
+    min_press_ms: int = 60
 
     @property
     def config_path(self) -> Path:
@@ -408,6 +454,7 @@ class ReceiverConfig:
             "profile_id": self.profile_id,
             "multi_controller": self.multi_controller,
             "discovery": self.discovery,
+            "min_press_ms": self.min_press_ms,
         }
         with contextlib.suppress(OSError):
             self.config_path.write_text(

@@ -330,7 +330,8 @@ body.layout-gamepad .only-wheel { display: none; }
 .btn-b { left: 130px; top: 65px; }
 .btn-a { left: 65px; top: 130px; }
 
-.ctl-shoulders {
+.ctl-shoulders,
+.ctl-triggers {
   display: grid;
   grid-template-columns: repeat(2, auto);
   gap: 8px;

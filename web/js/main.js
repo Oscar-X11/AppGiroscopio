@@ -43,6 +43,7 @@ class App {
     this.sticks = {};
     this.air = 0;
     this.look = { x: 0, y: 0 };
+    this.pedalButtons = { throttle: false, brake: false };
 
     this.started = false;
     this.wakeLock = null;
@@ -176,6 +177,18 @@ class App {
     this.lookpad = new LookPad($('lookpad'), this.settings, {
       onChange: (x, y) => { this.look.x = x; this.look.y = y; },
     });
+
+    // Botones que empujan un pedal al 100% (los LT/RT del modo volante).
+    // Se resuelven contra el mismo valor que el deslizador, quedandose con el
+    // mayor, asi que dedo y boton pueden convivir sin pisarse.
+    for (const el of document.querySelectorAll('[data-pedal]')) {
+      const pedal = el.dataset.pedal;
+      if (!(pedal in this.pedalButtons)) continue;
+      new ButtonControl(el, pedal, {
+        onPress: () => { this.pedalButtons[pedal] = true; this._feedback(); },
+        onRelease: () => { this.pedalButtons[pedal] = false; },
+      });
+    }
 
     for (const el of document.querySelectorAll('[data-btn]')) {
       const name = el.dataset.btn;
@@ -386,6 +399,8 @@ class App {
     this.frame.clearButtons();
     this.pedals.throttle?.reset();
     this.pedals.brake?.reset();
+    this.pedalButtons.throttle = false;
+    this.pedalButtons.brake = false;
     this.sticks.left?.reset();
     this.sticks.right?.reset();
     this.look.x = 0;
@@ -415,13 +430,13 @@ class App {
 
     frame.steering = this.steering.output;
 
-    frame.throttle = pedalCurve(this.pedals.throttle.value, {
+    frame.throttle = pedalCurve(this._pedalValue('throttle'), {
       linearity: s.pedals.throttleLinearity,
       deadzone: s.pedals.deadzone,
       offset: s.pedals.offset,
       maxOutput: s.pedals.maxOutput,
     });
-    frame.brake = pedalCurve(this.pedals.brake.value, {
+    frame.brake = pedalCurve(this._pedalValue('brake'), {
       linearity: s.pedals.brakeLinearity,
       deadzone: s.pedals.deadzone,
       offset: s.pedals.offset,
@@ -448,6 +463,15 @@ class App {
     frame.air = this.air;
 
     this._send(now);
+  }
+
+  /** Recorrido del pedal: gana el mayor entre el deslizador y su boton. */
+  _pedalValue(name) {
+    return Math.max(this.pedals[name].value, this.pedalButtons[name] ? 1 : 0);
+  }
+
+  _feedback() {
+    if (this.settings.haptics.buttonFeedback) this.haptics.play('press');
   }
 
   _updateAir(dt) {

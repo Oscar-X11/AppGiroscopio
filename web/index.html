@@ -140,8 +140,18 @@
     <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
   </div>
 
+  <!-- Hombros y gatillos como botones (solo en modo volante).
+       LT y RT no son botones logicos: llevan el pedal correspondiente al
+       100%, para que funcionen con cualquier perfil sin tocar el protocolo. -->
+  <div class="ctl ctl-triggers only-wheel" data-ctl="triggers" style="--x:55%; --y:45%; --scale:1">
+    <button class="btn btn-wide" data-btn="lb">LB</button>
+    <button class="btn btn-wide" data-btn="rb">RB</button>
+    <button class="btn btn-wide" data-pedal="brake">LT</button>
+    <button class="btn btn-wide" data-pedal="throttle">RT</button>
+  </div>
+
   <!-- Controles de aire -->
-  <div class="ctl ctl-air" data-ctl="air" style="--x:68%; --y:48%; --scale:1" data-gp="33%,60%,0.9" hidden>
+  <div class="ctl ctl-air" data-ctl="air" style="--x:76%; --y:48%; --scale:1" data-gp="33%,60%,0.9" hidden>
     <button class="btn btn-square" data-btn="air_up">⤒<small>AIRE</small></button>
     <button class="btn btn-square" data-btn="air_down">⤓<small>AIRE</small></button>
   </div>

@@ -125,6 +125,29 @@ Para comprobarlo aparte del juego:
 Si el mando aparece en `joy.cpl` pero el juego lo ignora, es del juego: algunos
 solo leen el primer mando conectado. Desconecta los otros mandos.
 
+## Hay que mantener los botones presionados para que el juego los note
+
+Un toque rapido no hace nada, pero si dejas el dedo apoyado si funciona.
+
+**Ya viene arreglado**, pero conviene entender por que pasaba: un toque en una
+pantalla tactil puede durar menos de 16 ms, y el juego lee el mando **una vez
+por cuadro** (16.7 ms a 60 fps). Si el dedo baja y sube entre dos lecturas, el
+juego no ve nada. La pulsacion ocurrio de verdad, viajo por la red y llego al
+driver, pero el juego nunca miro en ese instante.
+
+El receptor estira cada pulsacion hasta un minimo de **60 ms**, que cubre cuatro
+cuadros a 60 fps. El limite queda en unas 16 pulsaciones por segundo, mas rapido
+de lo que nadie toca, asi que no estorba.
+
+Si algun juego lo necesita distinto:
+
+```
+python -m receiver --min-press 100    # mas margen, para juegos que leen lento
+python -m receiver --min-press 0      # desactivado
+```
+
+El valor activo se muestra al arrancar, en la linea "Pulsacion min".
+
 ## El juego marca acelerador y freno clavados en 50%
 
 El indicador de pedales del juego muestra los dos a la mitad sin que toques

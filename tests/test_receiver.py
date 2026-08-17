@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from receiver import protocol  # noqa: E402
+from receiver.buttons import ButtonStretcher  # noqa: E402
 from receiver.gamepad import DummyPad  # noqa: E402
 from receiver.profiles import Profile, ProfileError, ProfileStore  # noqa: E402
 
@@ -293,6 +294,105 @@ def test_all_builtin_profiles_rest_at_zero():
             axes = pad.snapshot()["axes"]
             assert axes["LT"] == 0.0, f"{profile.id}: freno pisado en reposo"
             assert axes["RT"] == 0.0, f"{profile.id}: acelerador pisado en reposo"
+
+
+# ── Duracion minima de pulsacion ──────────────────────────────────────────
+#
+# A 60 fps el juego lee el mando cada 16.7 ms. Un toque en pantalla puede durar
+# menos que eso, y entonces el juego no lo ve nunca. Estas pruebas fijan el
+# comportamiento que lo evita.
+
+A = 1 << protocol.BUTTON_BITS["a"]
+B = 1 << protocol.BUTTON_BITS["b"]
+
+
+def test_stretcher_extends_a_tap_shorter_than_a_frame():
+    st = ButtonStretcher(min_press=0.060)
+
+    efectivo, _ = st.filter(A, now=0.000)          # dedo abajo
+    assert efectivo & A, "la pulsacion debe pasar de inmediato"
+
+    # El dedo se levanta a los 8 ms, media lectura del juego.
+    efectivo, next_check = st.filter(0, now=0.008)
+    assert efectivo & A, "debe seguir pulsado: el juego no alcanzo a leerlo"
+    assert next_check == 0.060
+
+    efectivo, next_check = st.filter(0, now=0.059)
+    assert efectivo & A, "todavia dentro del minimo"
+
+    efectivo, next_check = st.filter(0, now=0.061)
+    assert not (efectivo & A), "pasado el minimo, se suelta"
+    assert next_check is None
+
+
+def test_stretcher_does_not_cut_a_long_press():
+    """Mantener el dedo debe seguir mandando pulsado, sin soltarlo a los 60 ms."""
+    st = ButtonStretcher(min_press=0.060)
+    st.filter(A, now=0.0)
+    for t in (0.05, 0.1, 0.5, 2.0):
+        efectivo, next_check = st.filter(A, now=t)
+        assert efectivo & A, f"se solto solo en t={t}"
+        assert next_check is None, "no hay nada que estirar mientras el dedo siga"
+    efectivo, _ = st.filter(0, now=2.061)
+    assert not (efectivo & A)
+
+
+def test_stretcher_handles_several_buttons_independently():
+    st = ButtonStretcher(min_press=0.060)
+    st.filter(A, now=0.000)
+    st.filter(A | B, now=0.020)          # segundo boton un poco despues
+    efectivo, next_check = st.filter(0, now=0.030)   # se sueltan los dos
+    assert efectivo & A and efectivo & B
+    assert next_check == 0.060, "toca revisar cuando expira el mas viejo"
+
+    efectivo, next_check = st.filter(0, now=0.061)
+    assert not (efectivo & A), "A ya cumplio su minimo"
+    assert efectivo & B, "B se pulso despues, todavia le queda"
+    assert next_check == 0.080
+
+
+def test_stretcher_retap_restarts_the_window():
+    """Volver a tocar reinicia el minimo, no lo deja pegado del toque anterior."""
+    st = ButtonStretcher(min_press=0.060)
+    st.filter(A, now=0.000)
+    st.filter(0, now=0.010)
+    st.filter(A, now=0.100)                       # segundo toque
+    efectivo, next_check = st.filter(0, now=0.110)
+    assert efectivo & A
+    assert next_check == 0.160
+
+
+def test_stretcher_can_be_disabled():
+    st = ButtonStretcher(min_press=0)
+    st.filter(A, now=0.0)
+    efectivo, next_check = st.filter(0, now=0.001)
+    assert efectivo == 0
+    assert next_check is None
+
+
+def test_stretched_press_reaches_the_gamepad():
+    """De punta a punta: un toque de 5 ms llega al mando y sigue pulsado."""
+    profile = Profile.from_dict({
+        "id": "t", "name": "Test", "buttons": {"a": "A"},
+    })
+    pad = DummyPad()
+    st = ButtonStretcher(min_press=0.060)
+    import dataclasses
+
+    def aplicar(buttons, now):
+        efectivo, siguiente = st.filter(buttons, now)
+        profile.apply(dataclasses.replace(protocol.PadState(), buttons=efectivo), pad)
+        pad.flush()
+        return siguiente
+
+    aplicar(A, 0.000)
+    assert "A" in pad.snapshot()["buttons"]
+
+    aplicar(0, 0.005)                    # dedo levantado a los 5 ms
+    assert "A" in pad.snapshot()["buttons"], "el juego todavia debe verlo pulsado"
+
+    aplicar(0, 0.070)
+    assert "A" not in pad.snapshot()["buttons"]
 
 
 def _run_all() -> int:
