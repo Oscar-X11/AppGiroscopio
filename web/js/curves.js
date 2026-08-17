@@ -110,3 +110,48 @@ export function unwrapDegrees(previousUnwrapped, rawDegrees) {
   else if (delta < -180) delta += 360;
   return previousUnwrapped + delta;
 }
+
+/**
+ * Curva de un stick analogico. Devuelve el vector ya procesado.
+ *
+ * La clave es que todo se hace sobre el **modulo** del vector, no sobre cada
+ * eje por separado. Aplicar una zona muerta a X y a Y de forma independiente
+ * deja un hueco cuadrado alrededor del centro: en diagonal habria que mover el
+ * dedo mucho mas que en recto para que el juego reaccione, y las diagonales se
+ * sienten "pegajosas". Con el modulo la zona muerta es un circulo y todas las
+ * direcciones se comportan igual.
+ *
+ * @param {object} cfg
+ *   deadzone    fraccion del recorrido que se ignora al centro (0..0.5)
+ *   saturation  fraccion del recorrido en la que ya se llega al tope (0.4..1)
+ *   linearity   0 suave al centro, 50 uno a uno, 100 sensible al centro
+ *   snap        si es true, redondea a las 8 direcciones
+ */
+export function stickVector(x, y, cfg) {
+  let magnitude = Math.hypot(x, y);
+  if (magnitude === 0) return { x: 0, y: 0, magnitude: 0 };
+
+  // Direccion pura, para reconstruir el vector al final.
+  const ux = x / magnitude;
+  const uy = y / magnitude;
+  magnitude = Math.min(1, magnitude);
+
+  const deadzone = cfg.deadzone ?? 0;
+  const saturation = Math.max(deadzone + 0.05, cfg.saturation ?? 1);
+
+  if (magnitude <= deadzone) return { x: 0, y: 0, magnitude: 0 };
+
+  // Se reescala lo que queda entre la zona muerta y la saturacion a 0..1, para
+  // no perder recorrido util por el camino.
+  let t = clamp((magnitude - deadzone) / (saturation - deadzone), 0, 1);
+
+  const gamma = Math.pow(3, (50 - (cfg.linearity ?? 50)) / 50);
+  if (gamma !== 1) t = Math.pow(t, gamma);
+
+  if (cfg.snap) {
+    // A la direccion de 8 mas cercana, manteniendo el modulo.
+    const angle = Math.round(Math.atan2(uy, ux) / (Math.PI / 4)) * (Math.PI / 4);
+    return { x: Math.cos(angle) * t, y: Math.sin(angle) * t, magnitude: t };
+  }
+  return { x: ux * t, y: uy * t, magnitude: t };
+}

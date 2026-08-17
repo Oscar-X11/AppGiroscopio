@@ -124,6 +124,61 @@ Lo mismo vale para los pedales: **el freno y el acelerador son dos controles
 independientes**, no un bloque. Ponlos uno en cada borde si te resulta mas
 comodo.
 
+## Joysticks (Ajustes → Joysticks)
+
+**Modo.** *Flotante* (por defecto) pone el centro del stick donde caiga tu dedo
+dentro de su zona: no hay que mirar la pantalla para acertarle al centro y el
+recorrido util siempre empieza donde tienes el pulgar. *Fijo* deja el centro en
+el dibujo, como un mando de verdad.
+
+**Zona muerta** (0–40%). Movimientos mas chicos que esto no cuentan. Subela si
+el personaje camina solo. Es **circular**, no por eje: en diagonal hay que mover
+lo mismo que en recto, asi que las diagonales no se sienten pegajosas.
+
+**Recorrido hasta el tope** (40–100%). Cuanto hay que mover el dedo para llegar
+al maximo. Bajarlo lo hace mas sensible sin tocar nada mas: con 60% ya vas a
+tope moviendo el dedo poco mas de la mitad del radio.
+
+**Curva** (0–100). 50 es uno a uno. Menos de 50 da mas finura cerca del centro
+(bueno para caminar despacio o apuntar); mas de 50 reacciona antes.
+
+**Solo 8 direcciones.** Redondea a recto y diagonal. Util en juegos de
+plataformas o de menus.
+
+**Vibrar al llegar al tope.** Un toque corto cuando el stick llega al maximo,
+para saber que estas a fondo sin mirar.
+
+### Por donde empezar
+
+| Si notas... | Cambia |
+|-------------|--------|
+| El personaje se mueve solo | Sube la zona muerta |
+| Va lento de reaccion | Baja el recorrido hasta el tope |
+| Cuesta caminar despacio | Baja la curva hacia 30 |
+| Cuesta llegar al tope | Baja el recorrido hasta el tope a 0.7 |
+
+## Camara
+
+**Sensibilidad** y **Aceleracion**. La aceleracion hace que un arrastre rapido
+gire mas que varios lentos que sumen el mismo recorrido: puedes darte la vuelta
+de un gesto sin perder punteria fina cuando mueves despacio. Con 0 se desactiva
+y la camara responde siempre igual.
+
+## Menos cosas en pantalla (Ajustes → Controles)
+
+Cada control se puede apagar. Menos cosas en pantalla es mas sitio para las que
+si usas, y menos toques accidentales. Los apagados siguen viendose en fantasma
+mientras editas la disposicion, para poder recolocarlos antes de volver a
+encenderlos.
+
+En **Pantalla y red** ademas hay:
+
+- **Tamanio de los controles**: los escala todos a la vez sin perder la
+  disposicion que armaste.
+- **Opacidad**: para que estorben menos a la vista.
+- **Bloquear disposicion**: desactiva el boton de editar, para no mover un
+  control sin querer a media partida.
+
 ## Modo mando
 
 El boton 🎮 de la barra de abajo cambia entre disposicion de volante y

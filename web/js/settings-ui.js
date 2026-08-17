@@ -8,11 +8,12 @@
 import { SETTINGS_SCHEMA } from './settings.js';
 
 export class SettingsPanel {
-  constructor({ settings, connection, root, tabsRoot, onChange }) {
+  constructor({ settings, connection, root, tabsRoot, controlLabels, onChange }) {
     this.settings = settings;
     this.connection = connection;
     this.root = root;
     this.tabsRoot = tabsRoot;
+    this.controlLabels = controlLabels ?? {};
     this.onChange = onChange;
     this.activeTab = SETTINGS_SCHEMA[0].id;
     this._statsTimer = null;
@@ -44,9 +45,14 @@ export class SettingsPanel {
       this._renderStats();
       return;
     }
+    if (this.activeTab === 'visibility') {
+      this._renderVisibility();
+      return;
+    }
 
     const section = SETTINGS_SCHEMA.find((s) => s.id === this.activeTab);
     if (!section) return;
+    if (section.id === 'sticks') this.root.append(this._extraSticks());
 
     for (const item of section.items) {
       if (item.showIf && !item.showIf(this.settings)) continue;
@@ -156,6 +162,19 @@ export class SettingsPanel {
     return wrap;
   }
 
+  _extraSticks() {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const help = document.createElement('p');
+    help.className = 'field-help';
+    help.innerHTML =
+      '<b>Por donde empezar:</b> si el personaje se mueve solo, sube la zona ' +
+      'muerta. Si se siente lento de reaccion, baja el recorrido hasta el tope. ' +
+      'Si cuesta caminar despacio, baja la curva hacia 30.';
+    wrap.append(help);
+    return wrap;
+  }
+
   _extraHaptics() {
     const wrap = document.createElement('div');
     wrap.className = 'field';
@@ -166,6 +185,59 @@ export class SettingsPanel {
       : 'Este navegador no expone vibracion (iOS todavia no la permite en web).';
     wrap.append(help);
     return wrap;
+  }
+
+  /**
+   * Lista de controles que se pueden ocultar.
+   *
+   * Se genera leyendo el DOM en vez de una lista escrita a mano: asi, si
+   * manianna se agrega un control nuevo, aparece aqui solo. Solo salen los del
+   * modo activo, porque ocultar algo que no se ve no significa nada.
+   */
+  _renderVisibility() {
+    const nota = document.createElement('p');
+    nota.className = 'field-help';
+    nota.textContent =
+      'Apaga lo que no uses: menos cosas en pantalla es mas sitio y menos ' +
+      'toques accidentales. Mientras editas la disposicion los apagados se ' +
+      'siguen viendo en fantasma, para poder recolocarlos.';
+    this.root.append(nota);
+
+    const ocultos = new Set(this.settings.hidden);
+
+    for (const el of document.querySelectorAll('.ctl')) {
+      const id = el.dataset.ctl;
+      // `only-wheel` / `only-gamepad` deciden si el control existe en el modo
+      // actual; getComputedStyle lo resuelve sin duplicar esa logica aqui.
+      const delOtroModo = getComputedStyle(el).display === 'none' && !ocultos.has(id);
+      if (delOtroModo) continue;
+
+      const field = document.createElement('div');
+      field.className = 'field';
+      const head = document.createElement('div');
+      head.className = 'field-head';
+      const label = document.createElement('span');
+      label.className = 'field-label';
+      label.textContent = this.controlLabels[id] ?? id;
+      head.append(label);
+
+      const visible = !ocultos.has(id);
+      const sw = document.createElement('button');
+      sw.className = 'switch' + (visible ? ' on' : '');
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-checked', String(visible));
+      sw.addEventListener('click', () => {
+        const lista = new Set(this.settings.hidden);
+        if (lista.has(id)) lista.delete(id); else lista.add(id);
+        this.settings.set('hidden', [...lista]);
+        sw.classList.toggle('on', !lista.has(id));
+        sw.setAttribute('aria-checked', String(!lista.has(id)));
+        this.onChange?.('hidden');
+      });
+      head.append(sw);
+      field.append(head);
+      this.root.append(field);
+    }
   }
 
   _renderStats() {

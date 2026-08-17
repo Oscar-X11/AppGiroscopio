@@ -9,6 +9,8 @@
 // frecuencia real del digitalizador (a veces 240 Hz) en lugar de una vez por
 // cuadro, y en un volante se nota.
 
+import { stickVector } from './curves.js';
+
 const HAS_RAW_UPDATE = typeof window !== 'undefined' && 'onpointerrawupdate' in window;
 const MOVE_EVENT = HAS_RAW_UPDATE ? 'pointerrawupdate' : 'pointermove';
 
@@ -164,14 +166,33 @@ export class PedalControl extends PointerControl {
   reset() { this._set(0); }
 }
 
-/** Stick analogico con retorno al centro. */
+/**
+ * Stick analogico con retorno al centro.
+ *
+ * Dos modos:
+ *
+ *   fijo      el centro es el dibujo del stick; hay que acertarle al tocar
+ *   flotante  el centro es donde caiga el dedo dentro de la zona del control
+ *
+ * El flotante es bastante mejor con el pulgar: no hay que mirar la pantalla
+ * para acertarle al centro, y el recorrido util siempre empieza donde tienes
+ * el dedo. Es lo que usan casi todos los juegos moviles.
+ */
 export class StickControl extends PointerControl {
-  constructor(element, { onChange } = {}) {
+  constructor(element, settings, { onChange, onEdge } = {}) {
     super(element);
+    this.settings = settings;
     this.knob = element.querySelector('.stick-knob');
     this.onChange = onChange;
+    this.onEdge = onEdge;
     this.x = 0;
     this.y = 0;
+    this.raw = { x: 0, y: 0 };
+    this._wasAtEdge = false;
+  }
+
+  get config() {
+    return this.settings?.sticks ?? {};
   }
 
   _update(event) {
@@ -179,23 +200,47 @@ export class StickControl extends PointerControl {
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const radius = rect.width / 2;
-    let dx = (event.clientX - cx) / radius;
-    let dy = (cy - event.clientY) / radius;
-    const magnitude = Math.hypot(dx, dy);
-    if (magnitude > 1) { dx /= magnitude; dy /= magnitude; }
-    this.x = dx;
-    this.y = dy;
-    this.onChange?.(dx, dy);
+
+    const dx = (event.clientX - cx) / radius;
+    const dy = (cy - event.clientY) / radius;
+    this.raw = { x: dx, y: dy };
+
+    const v = stickVector(dx, dy, this.config);
+    this.x = v.x;
+    this.y = v.y;
+
+    const atEdge = v.magnitude >= 0.999;
+    if (atEdge && !this._wasAtEdge) this.onEdge?.();
+    this._wasAtEdge = atEdge;
+
+    this.onChange?.(this.x, this.y);
     this.render();
   }
 
-  onDown(event) { this._update(event); }
+  onDown(event) {
+    if (this.config.mode === 'floating') {
+      // El centro se muda al dedo: se desplaza el dibujo para que coincida
+      // con donde tocaste, y a partir de ahi todo se mide desde ese punto.
+      const rect = this.element.getBoundingClientRect();
+      const dx = event.clientX - (rect.left + rect.width / 2);
+      const dy = event.clientY - (rect.top + rect.height / 2);
+      this.element.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    }
+    this._update(event);
+  }
+
   onMove(event) { this._update(event); }
-  onUp() { this.reset(); }
+
+  onUp() {
+    this.element.style.transform = '';
+    this.reset();
+  }
 
   reset() {
     this.x = 0;
     this.y = 0;
+    this.raw = { x: 0, y: 0 };
+    this._wasAtEdge = false;
     this.onChange?.(0, 0);
     this.render();
   }
@@ -204,7 +249,13 @@ export class StickControl extends PointerControl {
     if (!this.knob) return;
     const rect = this.element.getBoundingClientRect();
     const radius = rect.width / 2 * 0.62;
-    this.knob.style.transform = `translate(${(this.x * radius).toFixed(1)}px, ${(-this.y * radius).toFixed(1)}px)`;
+    // El pomo sigue al dedo, no al valor ya curvado: si siguiera al valor,
+    // con una zona muerta grande el dibujo se quedaria quieto mientras el dedo
+    // se mueve, y pareceria que el control esta trabado.
+    const m = Math.hypot(this.raw.x, this.raw.y) || 1;
+    const k = Math.min(1, m) / m;      // el pomo no se sale del anillo
+    this.knob.style.transform =
+      `translate(${(this.raw.x * k * radius).toFixed(1)}px, ${(-this.raw.y * k * radius).toFixed(1)}px)`;
   }
 }
 
@@ -225,23 +276,40 @@ export class LookPad extends PointerControl {
     this.y = 0;
     this._lastX = 0;
     this._lastY = 0;
+    this._lastTime = 0;
   }
 
   onDown(event) {
     this._lastX = event.clientX;
     this._lastY = event.clientY;
+    this._lastTime = performance.now();
   }
 
   onMove(event) {
     const rect = this.element.getBoundingClientRect();
-    const scale = this.settings.look.sensitivity * 3.2 / Math.max(rect.width, 1);
-    const dx = (event.clientX - this._lastX) * scale;
-    const dy = (event.clientY - this._lastY) * scale;
+    const look = this.settings.look;
+    const now = performance.now();
+    const dt = Math.max(1, now - this._lastTime) / 1000;
+    this._lastTime = now;
+
+    let px = event.clientX - this._lastX;
+    let py = event.clientY - this._lastY;
     this._lastX = event.clientX;
     this._lastY = event.clientY;
 
-    this.x = clamp(this.x + dx * 8, -1, 1);
-    this.y = clamp(this.y - dy * 8, -1, 1);
+    // Aceleracion: un arrastre rapido gira mas que la suma de varios lentos del
+    // mismo recorrido. Es lo que permite girar 180 grados de un gesto sin
+    // perder precision al apuntar despacio.
+    if (look.acceleration > 0) {
+      const speed = Math.hypot(px, py) / dt;      // px/s
+      const boost = 1 + look.acceleration * Math.min(2, speed / 900);
+      px *= boost;
+      py *= boost;
+    }
+
+    const scale = look.sensitivity * 3.2 / Math.max(rect.width, 1);
+    this.x = clamp(this.x + px * scale * 8, -1, 1);
+    this.y = clamp(this.y - py * scale * 8, -1, 1);
     this.onChange?.(this.x, this.y);
   }
 

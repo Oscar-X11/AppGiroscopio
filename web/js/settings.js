@@ -50,8 +50,18 @@ export const DEFAULTS = {
     cruise: false,
   },
 
+  sticks: {
+    mode: 'floating',     // fixed | floating
+    deadzone: 0.10,       // fraccion del recorrido ignorada al centro
+    saturation: 0.90,     // fraccion en la que ya se llega al tope
+    linearity: 50,
+    snap: false,          // redondear a 8 direcciones
+    edgeHaptic: true,     // vibrar al llegar al tope
+  },
+
   look: {
     sensitivity: 1.0,
+    acceleration: 0.6,
     gyroAim: false,
     gyroAimScale: 0.8,
     invertY: false,
@@ -70,7 +80,14 @@ export const DEFAULTS = {
     fullscreen: true,
     showHud: true,
     hideUiTimeoutMs: 0,
+    uiScale: 1.0,         // tamanio de todos los controles a la vez
+    opacity: 1.0,
+    lockLayout: false,    // evita mover controles sin querer
   },
+
+  //: Controles ocultos, por su `data-ctl`. Menos cosas en pantalla es mas
+  //: sitio para las que si usas.
+  hidden: [],
 
   customButtons: ['Custom 1', 'Custom 2', 'Custom 3', 'Custom 4', 'Custom 5', 'Custom 6'],
 };
@@ -84,7 +101,9 @@ function deepMerge(base, override) {
         out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
       out[key] = deepMerge(out[key], value);
     } else if (Array.isArray(out[key]) && Array.isArray(value)) {
-      out[key] = value.slice(0, out[key].length);
+      // `hidden` crece y encoge segun lo que el usuario oculte; las demas
+      // listas (los nombres de los botones personalizados) tienen tamanio fijo.
+      out[key] = key === 'hidden' ? value.slice() : value.slice(0, out[key].length);
     } else if (typeof out[key] === typeof value) {
       out[key] = value;
     }
@@ -244,10 +263,33 @@ export const SETTINGS_SCHEMA = [
     ],
   },
   {
+    id: 'sticks',
+    title: 'Joysticks',
+    items: [
+      { path: 'sticks.mode', label: 'Modo', type: 'select', options: [
+        { value: 'floating', label: 'Flotante (centro donde toques)' },
+        { value: 'fixed', label: 'Fijo (centro en el dibujo)' },
+      ], help: 'Flotante es mas comodo con el pulgar: no hay que mirar la pantalla para acertarle al centro.' },
+      { path: 'sticks.deadzone', label: 'Zona muerta', type: 'range',
+        min: 0, max: 0.4, step: 0.01,
+        help: 'Movimientos mas chicos que esto no cuentan. Subelo si el personaje camina solo.' },
+      { path: 'sticks.saturation', label: 'Recorrido hasta el tope', type: 'range',
+        min: 0.4, max: 1, step: 0.01,
+        help: 'Cuanto hay que mover el dedo para llegar al maximo. Mas bajo = mas sensible.' },
+      { path: 'sticks.linearity', label: 'Curva', type: 'range', min: 0, max: 100, step: 1,
+        help: '50 = uno a uno. Menos = mas fino cerca del centro. Mas = reacciona antes.' },
+      { path: 'sticks.snap', label: 'Solo 8 direcciones', type: 'toggle',
+        help: 'Redondea el movimiento a recto y diagonal. Util en juegos de plataformas.' },
+      { path: 'sticks.edgeHaptic', label: 'Vibrar al llegar al tope', type: 'toggle' },
+    ],
+  },
+  {
     id: 'look',
     title: 'Camara',
     items: [
       { path: 'look.sensitivity', label: 'Sensibilidad', type: 'range', min: 0.2, max: 3, step: 0.05 },
+      { path: 'look.acceleration', label: 'Aceleracion', type: 'range', min: 0, max: 2, step: 0.05,
+        help: 'Un arrastre rapido gira mas que varios lentos del mismo recorrido: giras 180 grados de un gesto sin perder punteria fina.' },
       { path: 'look.gyroAim', label: 'Apuntado por giro', type: 'toggle',
         help: 'Mueve la camara inclinando el celular, como en Splatoon.' },
       { path: 'look.gyroAimScale', label: 'Fuerza del giro', type: 'range',
@@ -271,12 +313,22 @@ export const SETTINGS_SCHEMA = [
     ],
   },
   {
+    id: 'visibility',
+    title: 'Controles',
+    items: [],          // se genera sola desde los controles que hay en pantalla
+  },
+  {
     id: 'display',
     title: 'Pantalla y red',
     items: [
       { path: 'sendRate', label: 'Frecuencia de envio', type: 'range',
         min: 30, max: 250, step: 10, unit: ' Hz',
         help: '120 Hz esta bien para casi todo. Bajalo si tu WiFi es inestable.' },
+      { path: 'display.uiScale', label: 'Tamanio de los controles', type: 'range',
+        min: 0.6, max: 1.6, step: 0.05, help: 'Escala todos a la vez, sin perder la disposicion.' },
+      { path: 'display.opacity', label: 'Opacidad', type: 'range', min: 0.3, max: 1, step: 0.05 },
+      { path: 'display.lockLayout', label: 'Bloquear disposicion', type: 'toggle',
+        help: 'Desactiva el boton de editar, para no mover un control sin querer a media partida.' },
       { path: 'display.keepAwake', label: 'Mantener pantalla encendida', type: 'toggle' },
       { path: 'display.fullscreen', label: 'Pantalla completa', type: 'toggle' },
       { path: 'display.showHud', label: 'Mostrar barra superior', type: 'toggle' },

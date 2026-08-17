@@ -171,8 +171,11 @@ class App {
     this.pedals.throttle = new PedalControl($('pedal-throttle'), this.settings);
     this.pedals.brake = new PedalControl($('pedal-brake'), this.settings);
 
-    this.sticks.left = new StickControl($('stick-left'));
-    this.sticks.right = new StickControl($('stick-right'));
+    const alTope = () => {
+      if (this.settings.sticks.edgeHaptic) this.haptics.play('limit');
+    };
+    this.sticks.left = new StickControl($('stick-left'), this.settings, { onEdge: alTope });
+    this.sticks.right = new StickControl($('stick-right'), this.settings, { onEdge: alTope });
 
     this.lookpad = new LookPad($('lookpad'), this.settings, {
       onChange: (x, y) => { this.look.x = x; this.look.y = y; },
@@ -200,6 +203,35 @@ class App {
     }
 
     this._applyAirVisibility();
+    this._applyAppearance();
+  }
+
+  /** Escala, opacidad y controles ocultos: todo lo visual de una pasada. */
+  _applyAppearance() {
+    const d = this.settings.display;
+    document.body.style.setProperty('--ui-scale', String(d.uiScale));
+    document.body.style.setProperty('--ui-opacity', String(d.opacity));
+    $('btn-edit').disabled = d.lockLayout;
+    $('btn-edit').classList.toggle('is-locked', d.lockLayout);
+
+    const ocultos = new Set(this.settings.hidden);
+    for (const el of document.querySelectorAll('.ctl')) {
+      el.classList.toggle('is-off', ocultos.has(el.dataset.ctl));
+    }
+  }
+
+  /** Nombre legible de cada control, para la lista de "Controles". */
+  static controlLabels() {
+    return {
+      wheel: 'Volante', 'stick-left': 'Joystick izquierdo', 'stick-right': 'Joystick derecho',
+      lookpad: 'Area de camara', 'pedal-brake': 'Pedal de freno',
+      'pedal-throttle': 'Pedal de acelerador', dpad: 'D-pad',
+      'btn-a': 'Boton A', 'btn-b': 'Boton B', 'btn-x': 'Boton X', 'btn-y': 'Boton Y',
+      l3: 'L3', r3: 'R3', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT',
+      car: 'Freno de mano / claxon / camara', shift: 'Paletas de cambio',
+      air: 'Controles de aire', custom: 'Botones personalizados',
+      system: 'Start / Back / Guide',
+    };
   }
 
   _onButton(name, pressed) {
@@ -283,6 +315,10 @@ class App {
   }
 
   _toggleEditor(force) {
+    if (this.settings.display.lockLayout && !this.layout.editing) {
+      this.toast('La disposicion esta bloqueada (Ajustes -> Pantalla y red)');
+      return;
+    }
     const on = force ?? !this.layout.editing;
     $('edit-bar').hidden = !on;
     $('btn-edit').classList.toggle('on', on);
@@ -300,11 +336,13 @@ class App {
       connection: this.connection,
       root: $('settings-body'),
       tabsRoot: $('settings-tabs'),
+      controlLabels: App.controlLabels(),
       onChange: (path) => this._onSettingChange(path),
     });
     $('settings-version').textContent = `protocolo v1 · ${location.host}`;
     $('btn-reset').addEventListener('click', () => {
       this.settings.reset();
+      this._applyAppearance();
       this.panel.render();
       this.toast('Ajustes restablecidos');
     });
@@ -313,6 +351,7 @@ class App {
   _onSettingChange(path) {
     if (path === 'sendRate') this._startInputLoop();
     if (path === 'air.enabled') this._applyAirVisibility();
+    if (path.startsWith('display.') || path === 'hidden') this._applyAppearance();
     if (path === 'display.showHud') {
       document.body.classList.toggle('hud-hidden', !this.settings.display.showHud);
     }

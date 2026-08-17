@@ -205,16 +205,30 @@ body.editing .hud-top { display: none; }
 }
 
 /* ── Zona de juego ────────────────────────────────────────────────────── */
-.playfield { position: fixed; inset: 0; z-index: 10; }
+.playfield {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  opacity: var(--ui-opacity, 1);
+}
 
 .ctl {
   position: absolute;
   left: var(--x);
   bottom: var(--y);
-  transform: scale(var(--scale));
+  /* `--scale` es el tamanio propio del control (editor de disposicion) y
+     `--ui-scale` el multiplicador global de Ajustes. Se multiplican para poder
+     agrandarlo todo de golpe sin perder los ajustes finos de cada uno. */
+  transform: scale(calc(var(--scale, 1) * var(--ui-scale, 1)));
   transform-origin: left bottom;
 }
-.ctl[hidden] { display: none; }
+.ctl[hidden], .ctl.is-off { display: none; }
+/* En modo edicion los ocultos si se ven, en fantasma, para poder recolocarlos
+   antes de volver a activarlos. */
+body.editing .ctl.is-off { display: block; opacity: 0.25; }
+
+.hud-btn:disabled { opacity: 0.4; }
+.hud-btn.is-locked::after { content: ' 🔒'; font-size: 9px; }
 
 body.layout-wheel .only-gamepad,
 body.layout-gamepad .only-wheel { display: none; }
