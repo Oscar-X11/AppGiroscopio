@@ -106,6 +106,45 @@ Nota: los celulares de gama muy baja pueden no traer giroscopio. El modo
 **Inclinacion** funciona igual porque usa el acelerometro, que si lo traen
 todos.
 
+## Falla la instalacion en Windows con "Permission denied"
+
+El mensaje se parece a este:
+
+```
+ERROR: Could not install packages due to an OSError: [Errno 13]
+Permission denied: 'c:\\users\\...\\appdata\\local\\pip\\cache\\wheels\\...'
+```
+
+**No es problema de Python.** Es la cache de pip, que quedo con permisos rotos o
+bloqueada por otro proceso. Pasa aunque Python, la red y los permisos de la
+carpeta del proyecto esten perfectos.
+
+`start.bat` ya instala con `--no-cache-dir`, que salta la cache por completo, asi
+que con la version actual no deberia volver a ocurrir. Si te pasa igual:
+
+```
+rmdir /s /q "%LOCALAPPDATA%\pip\cache"
+```
+
+Y vuelve a ejecutar `start.bat`.
+
+Para arreglarlo a mano sin usar el script:
+
+```
+.venv\Scripts\python.exe -m pip install --no-cache-dir -r requirements.txt
+.venv\Scripts\python.exe -m receiver
+```
+
+### Si la instalacion se corto a la mitad
+
+`start.bat` escribe un archivo marcador (`.venv\.instalado`) solo cuando la
+instalacion termina bien. Si fallo, el marcador no existe y el script vuelve a
+intentar la instalacion en el siguiente arranque en vez de seguir adelante con
+un entorno incompleto.
+
+Si quieres empezar de cero, borra la carpeta `.venv` y ejecuta `start.bat` otra
+vez.
+
 ## Los juegos no ven ningun mando
 
 Fijate en la linea **"Mando virtual"** al arrancar el receptor:
