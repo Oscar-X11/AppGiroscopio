@@ -220,6 +220,81 @@ def test_protocol_js_matches_python():
     assert "export const STATE_SIZE = 26;" in js
 
 
+def test_profile_pedal_mode_rests_at_end_not_center():
+    """Un pedal suelto debe descansar en el extremo del eje, no en el centro.
+
+    Es el arreglo para los juegos que leen el mando por DirectInput: ahi los
+    gatillos se fusionan en un eje centrado y el juego cree que tienes el
+    acelerador medio pisado todo el tiempo.
+    """
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {
+            "throttle": {"target": "RY", "mode": "pedal"},
+            "brake": {"target": "LY", "mode": "pedal"},
+        },
+    })
+    pad = DummyPad()
+
+    # En reposo los dos deben estar en el extremo negativo, no en 0.
+    profile.apply(protocol.PadState(), pad)
+    pad.flush()
+    axes = pad.snapshot()["axes"]
+    assert axes["RY"] == -1.0, "el acelerador suelto debe descansar en el extremo"
+    assert axes["LY"] == -1.0, "el freno suelto debe descansar en el extremo"
+
+    # A fondo, en el otro extremo.
+    profile.apply(protocol.PadState(throttle=1.0, brake=1.0), pad)
+    pad.flush()
+    axes = pad.snapshot()["axes"]
+    assert axes["RY"] == 1.0
+    assert axes["LY"] == 1.0
+
+    # A la mitad, en el centro del eje.
+    profile.apply(protocol.PadState(throttle=0.5), pad)
+    pad.flush()
+    assert abs(pad.snapshot()["axes"]["RY"]) < 1e-6
+
+
+def test_pedal_mode_does_not_accumulate():
+    """Un eje en modo pedal se asigna, no se suma a otra entrada.
+
+    Sumar tendria sentido con ejes que descansan en cero, pero el reposo de un
+    pedal es -1: sumarlo a otra cosa daria un valor sin significado.
+    """
+    profile = Profile.from_dict({
+        "id": "t",
+        "name": "Test",
+        "axes": {
+            "throttle": {"target": "LY", "mode": "pedal"},
+            "stick_y": {"target": "LY"},
+        },
+    })
+    pad = DummyPad()
+    profile.apply(protocol.PadState(throttle=1.0, stick_y=1.0), pad)
+    pad.flush()
+    assert pad.snapshot()["axes"]["LY"] == 1.0, "el pedal manda, sin sumar el stick"
+
+
+def test_all_builtin_profiles_rest_at_zero():
+    """Ningun perfil de fabrica debe mandar aceleracion o freno en reposo.
+
+    Si un perfil enviara algo distinto de cero con nadie tocando nada, el auto
+    arrancaria solo. Esta prueba lo impide para siempre.
+    """
+    import tempfile as _tempfile
+    with _tempfile.TemporaryDirectory() as tmp:
+        store = ProfileStore(Path(tmp))
+        for profile in store.list():
+            pad = DummyPad()
+            profile.apply(protocol.PadState(), pad)
+            pad.flush()
+            axes = pad.snapshot()["axes"]
+            assert axes["LT"] == 0.0, f"{profile.id}: freno pisado en reposo"
+            assert axes["RT"] == 0.0, f"{profile.id}: acelerador pisado en reposo"
+
+
 def _run_all() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

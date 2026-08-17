@@ -71,13 +71,20 @@
     <h2>Ejes analogicos</h2>
     <table>
       <thead>
-        <tr><th>Entrada del celular</th><th></th><th>Salida</th><th>Invertir</th><th>Escala</th><th>Zona muerta</th></tr>
+        <tr><th>Entrada del celular</th><th></th><th>Salida</th><th>Modo</th><th>Invertir</th><th>Escala</th><th>Zona muerta</th></tr>
       </thead>
       <tbody id="axes"></tbody>
     </table>
     <p class="note">
       Escala baja la salida maxima (util si el juego satura antes de llegar al
       tope). La zona muerta ignora los valores chicos alrededor del centro.
+    </p>
+    <p class="note">
+      <b>¿El juego muestra el acelerador y el freno clavados en 50% sin que
+      toques nada?</b> Es porque los esta leyendo desde un eje de stick, y un
+      stick descansa en el centro de su recorrido. Pon esos dos ejes en modo
+      <b>Pedal</b>: asi el pedal suelto descansa en el extremo, como uno de
+      verdad, y a fondo llega al otro extremo.
     </p>
   </div>
 
@@ -143,8 +150,21 @@ function renderAxes() {
     target.append(new Option('— sin usar —', ''));
     for (const out of data.outputs.axes) target.append(new Option(out, out));
     target.value = map.target ?? '';
-    target.onchange = () => edit(input, 'target', target.value || null);
+    target.onchange = () => { edit(input, 'target', target.value || null); renderAxes(); };
     row.append(wrap(target));
+
+    const modo = document.createElement('select');
+    modo.className = 'map';
+    for (const [value, label] of [
+      ['full', 'Normal'],
+      ['trigger', 'Gatillo'],
+      ['pedal', 'Pedal (reposo en el extremo)'],
+      ['split', 'Dividido'],
+    ]) modo.append(new Option(label, value));
+    modo.value = map.mode ?? 'full';
+    modo.disabled = !map.target;
+    modo.onchange = () => edit(input, 'mode', modo.value);
+    row.append(wrap(modo));
 
     const invert = document.createElement('input');
     invert.type = 'checkbox';
@@ -183,8 +203,9 @@ function renderButtons() {
 function edit(input, key, value) {
   const map = (current.axes[input] ??= { target: null, invert: false, scale: 1, deadzone: 0, mode: 'full' });
   map[key] = value;
-  // Un eje que apunta a un gatillo se comporta distinto que uno de stick.
-  if (key === 'target') {
+  // Al cambiar la salida se ajusta el modo por defecto, salvo que hayas
+  // elegido "pedal" a proposito: esa eleccion es tuya y no se pisa.
+  if (key === 'target' && map.mode !== 'pedal') {
     map.mode = (value === 'LT' || value === 'RT') ? 'trigger' : 'full';
   }
   say('sin guardar');

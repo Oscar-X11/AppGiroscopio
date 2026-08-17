@@ -28,7 +28,17 @@ Detalles de `axes`:
     mode      "full"    -> el rango completo del eje (por defecto en sticks)
               "trigger" -> mapea 0..1 a un gatillo
               "split"   -> un eje -1..1 hacia dos salidas (ver `negative`)
+              "pedal"   -> mapea 0..1 al rango completo de un eje de stick,
+                           de modo que el pedal suelto descansa en el extremo
+                           (-1) y a fondo llega a +1
     negative  con mode="split", salida que recibe la parte negativa
+
+Sobre `mode: "pedal"`: un stick descansa en el centro de su recorrido, asi que
+un juego que lea el acelerador desde un eje de stick va a ver 50% con el pedal
+suelto y va a creer que lo tienes medio pisado. Un pedal de verdad no funciona
+asi: descansa en un extremo. Este modo reproduce ese comportamiento y es la
+salida para los juegos que leen el mando por DirectInput, donde los dos
+gatillos se fusionan en un solo eje centrado.
 
 `buttons` mapea nombre logico -> nombre de boton del mando, o null.
 """
@@ -93,7 +103,7 @@ class AxisMap:
                 mode = "trigger"
             else:
                 mode = "full"
-        if mode not in ("full", "trigger", "split"):
+        if mode not in ("full", "trigger", "split", "pedal"):
             raise ProfileError(f"modo de eje desconocido para '{logical}': {mode}")
 
         return cls(
@@ -184,6 +194,9 @@ class Profile:
         # Los ejes se acumulan primero porque dos entradas logicas pueden
         # compartir la misma salida (p. ej. acelerador y freno en un solo eje).
         out: dict[str, float] = {}
+        # Los pedales en modo "pedal" no se acumulan: su reposo no es cero, asi
+        # que sumarlos a otra entrada daria un valor sin sentido. Se asignan.
+        absolute: dict[str, float] = {}
 
         for logical, amap in self.axes.items():
             if amap.target is None and amap.negative is None:
@@ -200,13 +213,19 @@ class Profile:
                 if amap.target:
                     out[amap.target] = out.get(amap.target, 0.0) + pos
                 out[amap.negative] = out.get(amap.negative, 0.0) + neg
+            elif amap.mode == "pedal" and amap.target:
+                # 0..1 estirado sobre -1..+1: suelto descansa en el extremo.
+                absolute[amap.target] = _clamp(value, 0.0, 1.0) * 2.0 - 1.0
             elif amap.target:
                 if amap.mode == "trigger":
                     value = abs(value) if logical in ("throttle", "brake") else max(0.0, value)
                 out[amap.target] = out.get(amap.target, 0.0) + value
 
         for name in AXIS_NAMES:
-            pad.set_axis(name, out.get(name, 0.0))
+            if name in absolute:
+                pad.set_axis(name, absolute[name])
+            else:
+                pad.set_axis(name, out.get(name, 0.0))
 
         pressed: dict[str, bool] = {name: False for name in BUTTON_NAMES}
         for logical, target in self.buttons.items():

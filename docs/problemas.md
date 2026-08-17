@@ -125,6 +125,42 @@ Para comprobarlo aparte del juego:
 Si el mando aparece en `joy.cpl` pero el juego lo ignora, es del juego: algunos
 solo leen el primer mando conectado. Desconecta los otros mandos.
 
+## El juego marca acelerador y freno clavados en 50%
+
+El indicador de pedales del juego muestra los dos a la mitad sin que toques
+nada, como si mantuvieras pisados los dos a la vez.
+
+**No es que el receptor los este mandando pisados.** Puedes comprobarlo: abre
+`https://<ip-de-tu-pc>:8443/config.html` y mira "Estado en vivo". Si dice
+`0.00 / 0.00` con nadie tocando el celular, el receptor esta mandando cero y el
+problema esta en como el juego lee el mando.
+
+Lo que pasa es que el juego esta leyendo los pedales desde un **eje de stick**,
+y un stick descansa en el **centro** de su recorrido. En una escala de 0 a 100%,
+el centro es 50%. El juego no ve un pedal suelto: ve un eje a la mitad.
+
+El caso mas comun es que el juego lea el mando por **DirectInput** en vez de
+XInput. En DirectInput los dos gatillos de un mando de Xbox se fusionan en un
+solo eje Z que descansa en el centro, y ahi los dos pedales marcan 50% fijo.
+
+Hay dos arreglos, prueba en este orden:
+
+**1. Que el juego use XInput.** En las opciones de control busca algo como
+"Tipo de mando", "Controller type" o "Input method" y elige *Xbox / XInput* en
+vez de *DirectInput* o *Volante*. Con eso los gatillos vuelven a ser dos ejes
+independientes que descansan en cero, y el problema desaparece solo.
+
+**2. Modo Pedal en el receptor.** Si el juego no te deja elegir, abre
+`config.html`, y en la tabla de ejes analogicos pon `throttle` y `brake` en
+modo **Pedal**, cada uno hacia un eje de stick distinto (por ejemplo `RY` y
+`LY`). Ese modo estira el recorrido 0..1 sobre el rango completo del eje, de
+forma que el pedal suelto descansa en un **extremo** y a fondo llega al otro,
+igual que un pedal de verdad. Guarda, y despues vuelve a asignar los pedales
+dentro del juego.
+
+Despues de cambiarlo, reasigna los controles en el juego: muchos guardan la
+asignacion vieja y hay que rehacerla para que tome los ejes nuevos.
+
 ## El auto tarda en girar
 
 **No es latencia de red.** Es el offset de centro. Ver
