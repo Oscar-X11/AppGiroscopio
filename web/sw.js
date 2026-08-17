@@ -9,6 +9,7 @@ const CACHE = 'appgiroscopio-v1';
 const ASSETS = [
   './',
   'index.html',
+  'diag.html',
   'css/app.css',
   'manifest.webmanifest',
   'icons/icon.svg',

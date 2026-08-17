@@ -118,6 +118,26 @@ class App {
     this.connection.connect();
     this._startInputLoop();
     this.haptics.play('connect');
+    this._watchSensors();
+  }
+
+  /**
+   * Si los sensores no dan senal, decirlo. Antes la app se quedaba muda y el
+   * volante simplemente no reaccionaba, que es lo peor de los dos mundos:
+   * parece que la app esta rota cuando en realidad el navegador esta
+   * bloqueando el sensor (Brave y Chrome con "sensores de movimiento"
+   * desactivado son los casos comunes).
+   */
+  _watchSensors() {
+    setTimeout(() => {
+      if (this.sensors.available) return;
+      const necesita = this.settings.steering.mode !== MODES.WHEEL;
+      if (this.sensors.emptyEvents > 0) {
+        this.toast('El navegador manda los sensores vacios. Abre /diag.html para ver por que', 6000);
+      } else if (necesita) {
+        this.toast('No llegan datos del sensor. Abre /diag.html en este celular', 6000);
+      }
+    }, 3000);
   }
 
   async _enterFullscreen() {
@@ -491,14 +511,25 @@ class App {
     $('cal-steer').textContent = out.toFixed(3);
     $('cal-angle').textContent = `${this.steering.angle.toFixed(1)}° / ${this.steering.maxAngle}°`;
     $('cal-pedals').textContent = `${this.frame.throttle.toFixed(2)} / ${this.frame.brake.toFixed(2)}`;
-    $('cal-sensor').textContent = this.sensors.healthy
-      ? `${Math.round(this.sensors.sampleRate)} Hz`
-      : (this.steering.mode === MODES.WHEEL ? 'no se usa' : 'sin datos');
+    $('cal-sensor').textContent = this._sensorLabel();
 
     const fill = $('cal-fill');
     const half = Math.abs(out) * 50;
     fill.style.left = out >= 0 ? '50%' : `${50 - half}%`;
     fill.style.width = `${half}%`;
+  }
+
+  /** Texto del estado del sensor en la lectura de calibracion. */
+  _sensorLabel() {
+    if (this.sensors.healthy) {
+      const hz = `${Math.round(this.sensors.sampleRate)} Hz`;
+      return this.sensors.usingOrientationFallback ? `${hz} (respaldo)` : hz;
+    }
+    // Distinguir "el navegador no manda nada" de "manda eventos vacios" es lo
+    // que separa un problema de permisos de uno de bloqueo del sensor.
+    if (this.sensors.emptyEvents > 0) return 'vacio · ver /diag.html';
+    if (this.steering.mode === MODES.WHEEL) return 'no se usa';
+    return 'sin datos · ver /diag.html';
   }
 
   // ── avisos ────────────────────────────────────────────────────────────

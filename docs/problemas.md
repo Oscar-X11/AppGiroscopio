@@ -43,16 +43,68 @@ vas a tener que aceptar el aviso una vez mas.
 
 ## El giroscopio no responde
 
-1. **¿Estas en `https://`?** Si la barra dice `http://`, no hay sensores. La app
-   te lo avisa en la pantalla de inicio.
-2. **¿Aceptaste el permiso?** En iPhone se pide al tocar Empezar y solo se puede
-   pedir una vez por carga de pagina. Recarga y vuelve a intentar.
-3. **Modo de direccion.** El modo "Volante en pantalla" no usa sensores. Cambia a
-   Inclinacion, Giroscopio o Gyro Wheel.
-4. **Revisa el sensor.** Activa Modo calibracion: si la linea "Sensor" dice
-   "sin datos", el navegador no esta entregando nada.
-5. Algunos celulares de gama baja no traen giroscopio. El modo Inclinacion
-   funciona igual porque usa el acelerometro, que si tienen todos.
+**Abre primero la pagina de diagnostico**, que te dice exactamente cual de todos
+estos casos es el tuyo en vez de que los pruebes a ciegas:
+
+```
+https://<ip-de-tu-pc>:8443/diag.html
+```
+
+Mueve el celular mirandola. Arriba sale el veredicto y abajo los valores en
+crudo del acelerometro y del giroscopio. El boton "Copiar todo" te arma un
+reporte que puedes pegar si necesitas ayuda.
+
+Segun lo que diga:
+
+**"Estas en HTTP, no en HTTPS"** — ningun navegador entrega sensores por HTTP.
+Abre la direccion `https://` que muestra el receptor y acepta el certificado.
+
+**"Falta dar permiso"** — toca el boton. En iPhone hay que hacerlo cada vez que
+se recarga la pagina.
+
+**"El navegador no esta entregando NADA"** — algo los esta bloqueando, por orden
+de probabilidad:
+
+- **Brave**: toca el leon en la barra de direcciones y baja los *Escudos* para
+  este sitio. Brave bloquea los sensores de movimiento por defecto como
+  proteccion anti-huella. Esta es la causa mas comun con diferencia.
+- **Chrome en Android**: toca el candado junto a la direccion → *Permisos* o
+  *Configuracion del sitio* → activa **Sensores de movimiento**.
+- **Ahorro de bateria** encendido: apagalo, apaga la radio y los sensores entre
+  lecturas.
+- **Firefox en Android**: `about:config` → `device.sensors.enabled` en `true`.
+
+**"Llegan eventos pero vienen vacios"** — el navegador manda el evento con todos
+los valores en null. Suele ser una proteccion anti-huella falseando el sensor, o
+un celular sin acelerometro accesible.
+
+**"Funciona a medias"** — no hay `devicemotion` pero si `deviceorientation`. Los
+modos Inclinacion y Gyro Wheel funcionan con el respaldo; el modo Giroscopio
+pierde la fusion fina. En la lectura de calibracion vas a ver "(respaldo)".
+
+**"Los sensores funcionan" pero el volante sigue sin moverse** — entonces no es
+el sensor. Revisa que el modo de direccion no sea "Volante en pantalla" (ese no
+usa sensores) y que la salida maxima no este en un valor muy bajo.
+
+### Dentro de la app
+
+La lectura de **Modo calibracion** (Ajustes → Direccion) tambien lo resume en la
+linea "Sensor":
+
+| Dice | Significa |
+|------|-----------|
+| `120 Hz` | todo bien |
+| `60 Hz (respaldo)` | va por `deviceorientation`, funciona |
+| `no se usa` | estas en modo volante en pantalla |
+| `vacio · ver /diag.html` | llegan eventos sin datos: sensor bloqueado |
+| `sin datos · ver /diag.html` | no llega ningun evento |
+
+Ademas, si a los 3 segundos de arrancar no hay senal, la app te lo avisa sola
+con un mensaje en pantalla.
+
+Nota: los celulares de gama muy baja pueden no traer giroscopio. El modo
+**Inclinacion** funciona igual porque usa el acelerometro, que si lo traen
+todos.
 
 ## Los juegos no ven ningun mando
 

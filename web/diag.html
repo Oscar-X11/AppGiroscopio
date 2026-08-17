@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AppGiroscopio · Diagnóstico de sensores</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg:#0b0d14; --panel:#131725; --line:rgba(255,255,255,.10); --text:#e8ecf6;
+    --muted:#8791a8; --accent:#22d3ee; --good:#34d399; --warn:#fbbf24; --bad:#f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin:0; padding:14px; background:var(--bg); color:var(--text);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  h1 { font-size:18px; margin:0 0 2px; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+
+  .verdict {
+    border-radius:14px; padding:14px; margin-bottom:14px;
+    border:1px solid var(--line); background:var(--panel);
+  }
+  .verdict.good { border-color:rgba(52,211,153,.5); background:rgba(52,211,153,.10); }
+  .verdict.bad  { border-color:rgba(248,113,113,.5); background:rgba(248,113,113,.10); }
+  .verdict.warn { border-color:rgba(251,191,36,.5); background:rgba(251,191,36,.10); }
+  .verdict b { display:block; font-size:17px; margin-bottom:6px; }
+  .verdict p { margin:6px 0 0; font-size:14px; }
+  .verdict ul { margin:8px 0 0; padding-left:20px; font-size:14px; }
+  .verdict li { margin:4px 0; }
+
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px;
+          padding:12px 14px; margin-bottom:12px; }
+  .card h2 { font-size:11px; letter-spacing:1.2px; text-transform:uppercase;
+             color:var(--muted); margin:0 0 10px; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:5px 0;
+         border-bottom:1px solid rgba(255,255,255,.05); font-size:14px; }
+  .row:last-child { border-bottom:0; }
+  .row span { color:var(--muted); }
+  .row b { font-variant-numeric:tabular-nums; text-align:right; }
+  .ok { color:var(--good); } .no { color:var(--bad); } .maybe { color:var(--warn); }
+
+  .big { font-size:30px; font-weight:800; font-variant-numeric:tabular-nums;
+         text-align:center; padding:6px 0; }
+  .big small { display:block; font-size:10px; font-weight:600; letter-spacing:1px;
+               color:var(--muted); }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+
+  .bar { position:relative; height:10px; border-radius:5px;
+         background:rgba(255,255,255,.08); margin-top:10px; }
+  .bar::after { content:''; position:absolute; left:50%; top:-3px; width:1px; height:16px;
+                background:rgba(255,255,255,.35); }
+  .bar i { position:absolute; top:0; height:100%; background:var(--accent); border-radius:5px; }
+
+  button {
+    width:100%; padding:14px; margin-top:10px; font:inherit; font-weight:700;
+    border:0; border-radius:12px; background:var(--accent); color:#04121a; cursor:pointer;
+  }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line);
+                 font-weight:500; }
+  textarea { width:100%; height:150px; margin-top:10px; padding:10px; font:12px/1.4 ui-monospace,
+             SFMono-Regular,Menlo,monospace; color:var(--text); background:var(--bg);
+             border:1px solid var(--line); border-radius:10px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<h1>App<span>Giroscopio</span> · Diagnóstico</h1>
+<p class="sub">Mueve el celular mientras miras esta página.</p>
+
+<div class="verdict" id="verdict"><b>Revisando…</b></div>
+
+<button id="ask" hidden>Pedir permiso de sensores</button>
+
+<div class="card">
+  <h2>Ángulo de giro (el que usa el volante)</h2>
+  <div class="big"><span id="angz">—</span><small>EJE Z · GIRO EN EL PLANO DE LA PANTALLA</small></div>
+  <div class="bar"><i id="bar"></i></div>
+</div>
+
+<div class="card">
+  <h2>Eventos recibidos del navegador</h2>
+  <div class="row"><span>devicemotion con datos</span><b id="cnt-motion">0</b></div>
+  <div class="row"><span>devicemotion vacíos</span><b id="cnt-empty">0</b></div>
+  <div class="row"><span>deviceorientation con datos</span><b id="cnt-orient">0</b></div>
+  <div class="row"><span>Frecuencia</span><b id="hz">0 Hz</b></div>
+</div>
+
+<div class="card">
+  <h2>Acelerómetro · gravedad (m/s²)</h2>
+  <div class="grid3">
+    <div class="big"><span id="gx">—</span><small>X</small></div>
+    <div class="big"><span id="gy">—</span><small>Y</small></div>
+    <div class="big"><span id="gz">—</span><small>Z</small></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Giroscopio · velocidad (°/s)</h2>
+  <div class="grid3">
+    <div class="big"><span id="ra">—</span><small>ALPHA</small></div>
+    <div class="big"><span id="rb">—</span><small>BETA</small></div>
+    <div class="big"><span id="rg">—</span><small>GAMMA</small></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Entorno</h2>
+  <div class="row"><span>Dirección</span><b id="url">—</b></div>
+  <div class="row"><span>Contexto seguro (https)</span><b id="secure">—</b></div>
+  <div class="row"><span>DeviceMotionEvent</span><b id="has-dm">—</b></div>
+  <div class="row"><span>DeviceOrientationEvent</span><b id="has-do">—</b></div>
+  <div class="row"><span>Pide permiso (iOS)</span><b id="needs-perm">—</b></div>
+  <div class="row"><span>Vibración</span><b id="has-vib">—</b></div>
+  <div class="row"><span>Navegador</span><b id="ua" style="font-size:11px">—</b></div>
+</div>
+
+<button class="ghost" id="copy">Copiar todo para mandarlo</button>
+<textarea id="dump" readonly hidden></textarea>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const RAD = Math.PI / 180;
+
+const state = {
+  motion: 0, orient: 0, hz: 0,
+  gx: null, gy: null, gz: null,
+  ra: null, rb: null, rg: null,
+  usable: 0, empty: 0, orientUsable: 0,
+  rateAllNull: false,
+  permission: 'no hace falta',
+  startedAt: performance.now(),
+};
+
+// Marcas de tiempo de las ultimas muestras utiles, para calcular Hz sobre una
+// ventana movil de 2 s en vez de una ventana fija que se ve saltar.
+const stamps = [];
+let unwrapped = null;
+let zero = 0;
+
+const needsPermission =
+  typeof DeviceMotionEvent !== 'undefined' &&
+  typeof DeviceMotionEvent.requestPermission === 'function';
+
+// ── Entorno ────────────────────────────────────────────────────────────
+$('url').textContent = location.origin;
+$('secure').innerHTML = window.isSecureContext
+  ? '<span class="ok">sí</span>' : '<span class="no">NO</span>';
+$('has-dm').innerHTML = typeof DeviceMotionEvent !== 'undefined'
+  ? '<span class="ok">sí</span>' : '<span class="no">no</span>';
+$('has-do').innerHTML = typeof DeviceOrientationEvent !== 'undefined'
+  ? '<span class="ok">sí</span>' : '<span class="no">no</span>';
+$('needs-perm').textContent = needsPermission ? 'sí' : 'no';
+$('has-vib').textContent = typeof navigator.vibrate === 'function' ? 'sí' : 'no';
+$('ua').textContent = navigator.userAgent;
+
+// ── Escucha de sensores ────────────────────────────────────────────────
+function onMotion(event) {
+  state.motion++;
+
+  const g = event.accelerationIncludingGravity;
+  if (g) {
+    state.gx = g.x; state.gy = g.y; state.gz = g.z;
+    // Una lectura sirve si no es null y tiene magnitud de gravedad real (~9.8).
+    const usable = g.x !== null && g.y !== null && g.z !== null &&
+                   Math.hypot(g.x, g.y, g.z) > 1;
+    if (usable) { state.usable++; stamps.push(performance.now()); }
+    else state.empty++;
+  }
+  const r = event.rotationRate;
+  if (r) {
+    state.rateAllNull = (r.alpha === null && r.beta === null && r.gamma === null);
+    state.ra = r.alpha; state.rb = r.beta; state.rg = r.gamma;
+  }
+  updateAngle();
+}
+
+function onOrient(event) {
+  state.orient++;
+  if (event.beta === null || event.gamma === null) return;
+  state.orientUsable++;
+  // Respaldo: si devicemotion no da gravedad, se reconstruye desde beta/gamma.
+  if (state.usable === 0) {
+    const beta = (event.beta ?? 0) * RAD;
+    const gamma = (event.gamma ?? 0) * RAD;
+    state.gx = -Math.sin(gamma) * 9.81;
+    state.gy = Math.sin(beta) * Math.cos(gamma) * 9.81;
+    state.gz = -Math.cos(beta) * Math.cos(gamma) * 9.81;
+    updateAngle();
+  }
+}
+
+function updateAngle() {
+  if (state.gx === null || state.gy === null) return;
+  const raw = Math.atan2(state.gx, state.gy) / RAD;
+  if (unwrapped === null) { unwrapped = raw; zero = raw; return; }
+  const prevRaw = ((unwrapped + 180) % 360 + 360) % 360 - 180;
+  let delta = raw - prevRaw;
+  if (delta > 180) delta -= 360; else if (delta < -180) delta += 360;
+  unwrapped += delta;
+}
+
+function listen() {
+  window.addEventListener('devicemotion', onMotion, { passive: true });
+  window.addEventListener('deviceorientation', onOrient, { passive: true });
+}
+
+if (needsPermission) {
+  $('ask').hidden = false;
+  $('ask').onclick = async () => {
+    try {
+      const motion = await DeviceMotionEvent.requestPermission();
+      let orient = 'granted';
+      if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+        orient = await DeviceOrientationEvent.requestPermission();
+      }
+      state.permission = `motion=${motion} orientation=${orient}`;
+      if (motion === 'granted') { listen(); $('ask').hidden = true; }
+    } catch (err) {
+      state.permission = 'error: ' + err.message;
+    }
+    state.startedAt = performance.now();
+  };
+} else {
+  listen();
+}
+
+// ── Veredicto ──────────────────────────────────────────────────────────
+function verdict() {
+  const el = $('verdict');
+  const esperando = performance.now() - state.startedAt;
+
+  if (!window.isSecureContext) {
+    el.className = 'verdict bad';
+    el.innerHTML = '<b>Estás en HTTP, no en HTTPS</b><p>Ningún navegador entrega ' +
+      'los sensores por HTTP. Abre la dirección que empieza con <b>https://</b> ' +
+      'que muestra el receptor en la PC, y acepta el aviso de certificado ' +
+      '(Avanzado → Continuar).</p>';
+    return;
+  }
+  if (typeof DeviceMotionEvent === 'undefined') {
+    el.className = 'verdict bad';
+    el.innerHTML = '<b>Este navegador no tiene la API de movimiento</b>' +
+      '<p>Prueba con Chrome o Firefox.</p>';
+    return;
+  }
+  if (needsPermission && state.usable === 0 && !$('ask').hidden) {
+    el.className = 'verdict warn';
+    el.innerHTML = '<b>Falta dar permiso</b><p>Toca el botón azul de abajo y ' +
+      'acepta. En iPhone hay que hacerlo cada vez que se recarga la página.</p>';
+    return;
+  }
+  const sinDatos = state.usable === 0 && state.orientUsable === 0;
+
+  if (sinDatos && state.motion === 0 && state.orient === 0) {
+    if (esperando < 2500) {
+      el.className = 'verdict';
+      el.innerHTML = '<b>Esperando datos…</b><p>Mueve el celular.</p>';
+      return;
+    }
+    el.className = 'verdict bad';
+    el.innerHTML = '<b>El navegador no está entregando NADA</b>' +
+      '<p>Llegaron 0 eventos. La página está bien; algo los está bloqueando. ' +
+      'Por orden de probabilidad:</p><ul>' +
+      '<li><b>Brave:</b> toca el león → baja <i>Escudos</i> para este sitio. ' +
+      'Brave bloquea los sensores por defecto.</li>' +
+      '<li><b>Chrome Android:</b> toca el candado junto a la dirección → ' +
+      '<i>Permisos</i> / <i>Configuración del sitio</i> → activa ' +
+      '<b>Sensores de movimiento</b>.</li>' +
+      '<li><b>Ahorro de batería</b> encendido: apágalo.</li>' +
+      '<li><b>Firefox Android:</b> escribe <i>about:config</i> y pon ' +
+      '<i>device.sensors.enabled</i> en true.</li>' +
+      '<li>El celular no tiene los sensores (raro, pero pasa en gama muy baja).</li>' +
+      '</ul>';
+    return;
+  }
+  if (sinDatos) {
+    if (esperando < 2500) {
+      el.className = 'verdict';
+      el.innerHTML = '<b>Esperando datos…</b><p>Mueve el celular.</p>';
+      return;
+    }
+    el.className = 'verdict bad';
+    el.innerHTML = '<b>Llegan eventos pero vienen vacíos</b>' +
+      '<p>El navegador manda el evento con todos los valores en null. Eso suele ' +
+      'significar que el celular no tiene acelerómetro accesible, o que una ' +
+      'protección anti-huella lo está falseando (Brave, Firefox con resistencia ' +
+      'de fingerprinting, o un navegador con modo privado agresivo).</p>';
+    return;
+  }
+  if (state.usable === 0 && state.orientUsable > 0) {
+    el.className = 'verdict warn';
+    el.innerHTML = '<b>Funciona a medias</b>' +
+      '<p>No llega <i>devicemotion</i> pero sí <i>deviceorientation</i>. ' +
+      'La app usa el respaldo: los modos <b>Inclinación</b> y <b>Gyro Wheel</b> ' +
+      'van a funcionar, pero el modo <b>Giroscopio</b> no tendrá la fusión fina.</p>';
+    return;
+  }
+
+  el.className = 'verdict good';
+  const rate = state.rateAllNull ? '' :
+    ' El giroscopio también responde.';
+  el.innerHTML = '<b>Los sensores funcionan</b>' +
+    `<p>Llegando ${Math.round(state.hz)} muestras por segundo.${rate} ` +
+    'Si aun así el volante no responde en la app, el problema no es el sensor: ' +
+    'cuéntamelo y lo vemos.</p>';
+}
+
+// ── Refresco ───────────────────────────────────────────────────────────
+const fmt = (v) => (v === null || v === undefined) ? '—' : v.toFixed(1);
+
+setInterval(() => {
+  const now = performance.now();
+  while (stamps.length && now - stamps[0] > 2000) stamps.shift();
+  state.hz = stamps.length / 2;
+
+  $('cnt-motion').innerHTML = state.usable
+    ? `<span class="ok">${state.usable}</span>` : `<span class="no">0</span>`;
+  $('cnt-empty').innerHTML = state.empty
+    ? `<span class="maybe">${state.empty}</span>` : '0';
+  $('cnt-orient').innerHTML = state.orientUsable
+    ? `<span class="ok">${state.orientUsable}</span>` : '<span class="no">0</span>';
+  $('hz').textContent = `${Math.round(state.hz)} Hz`;
+
+  $('gx').textContent = fmt(state.gx);
+  $('gy').textContent = fmt(state.gy);
+  $('gz').textContent = fmt(state.gz);
+  $('ra').textContent = fmt(state.ra);
+  $('rb').textContent = fmt(state.rb);
+  $('rg').textContent = fmt(state.rg);
+
+  if (unwrapped !== null) {
+    const ang = unwrapped - zero;
+    $('angz').textContent = `${ang.toFixed(1)}°`;
+    const pct = Math.max(-1, Math.min(1, ang / 90));
+    const half = Math.abs(pct) * 50;
+    const bar = $('bar');
+    bar.style.left = pct >= 0 ? '50%' : `${50 - half}%`;
+    bar.style.width = `${half}%`;
+  }
+
+  verdict();
+}, 100);
+
+// ── Copiar el reporte ──────────────────────────────────────────────────
+$('copy').onclick = async () => {
+  const report = [
+    'AppGiroscopio · diagnóstico',
+    `url: ${location.origin}`,
+    `secureContext: ${window.isSecureContext}`,
+    `DeviceMotionEvent: ${typeof DeviceMotionEvent !== 'undefined'}`,
+    `DeviceOrientationEvent: ${typeof DeviceOrientationEvent !== 'undefined'}`,
+    `needsPermission: ${needsPermission}  (${state.permission})`,
+    `devicemotion: ${state.motion} (con datos: ${state.usable}, vacios: ${state.empty})`,
+    `deviceorientation: ${state.orient} (con datos: ${state.orientUsable})`,
+    `Hz: ${Math.round(state.hz)}`,
+    `gravedad: x=${fmt(state.gx)} y=${fmt(state.gy)} z=${fmt(state.gz)}`,
+    `giroscopio: a=${fmt(state.ra)} b=${fmt(state.rb)} g=${fmt(state.rg)}  (allNull=${state.rateAllNull})`,
+    `angulo z: ${unwrapped === null ? '—' : (unwrapped - zero).toFixed(1)}`,
+    `vibracion: ${typeof navigator.vibrate === 'function'}`,
+    `ua: ${navigator.userAgent}`,
+  ].join('\n');
+
+  const dump = $('dump');
+  dump.hidden = false;
+  dump.value = report;
+  dump.select();
+  try {
+    await navigator.clipboard.writeText(report);
+    $('copy').textContent = 'Copiado ✓';
+  } catch {
+    $('copy').textContent = 'Selecciona el texto de abajo y cópialo';
+  }
+};
+</script>
+</body>
+</html>

@@ -37,6 +37,15 @@ export class Sensors {
     this.lastEventAt = 0;
     this.sampleCount = 0;
     this.sampleRate = 0;
+    //: Eventos que llegaron pero venian vacios. Si este numero sube y
+    //: `sampleCount` no, el navegador esta bloqueando el sensor.
+    this.emptyEvents = 0;
+    this.usingOrientationFallback = false;
+
+    //: `_hasSample` distingue "todavia no llego nada del sensor" de "el sensor
+    //: dice cero", que son cosas muy distintas al calibrar.
+    this._hasSample = false;
+    this._calibratePending = false;
 
     this._windowStart = 0;
     this._windowSamples = 0;
@@ -91,20 +100,43 @@ export class Sensors {
     window.removeEventListener('deviceorientation', this._onOrientation);
   }
 
+  /**
+   * ¿Es una lectura de gravedad de verdad?
+   *
+   * Varios navegadores disparan un `devicemotion` inicial con todos los
+   * campos en null, y algunos siguen mandando null si el sensor esta
+   * bloqueado. Tratar eso como una muestra valida es peor que ignorarlo: fija
+   * el cero de la calibracion contra un valor inventado y deja la direccion
+   * clavada en el tope para siempre.
+   *
+   * El filtro de magnitud es la comprobacion fisica: un celular quieto siempre
+   * mide ~9.8 m/s². Un vector de magnitud casi cero no es una postura, es
+   * basura.
+   */
+  static _usableGravity(x, y, z) {
+    if (x === null || y === null || z === null) return false;
+    if (x === undefined || y === undefined || z === undefined) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false;
+    return Math.hypot(x, y, z) > 1;
+  }
+
   _onMotion(event) {
-    const g = event.accelerationIncludingGravity;
-    if (g && (g.x !== null || g.y !== null || g.z !== null)) {
-      this.gx = g.x ?? 0;
-      this.gy = g.y ?? 0;
-      this.gz = g.z ?? 0;
-      this.available = true;
-    }
     const r = event.rotationRate;
     if (r) {
       this.rateX = r.beta ?? 0;
       this.rateY = r.gamma ?? 0;
       this.rateZ = r.alpha ?? 0;
     }
+
+    const g = event.accelerationIncludingGravity;
+    if (!g || !Sensors._usableGravity(g.x, g.y, g.z)) {
+      this.emptyEvents++;
+      return;
+    }
+    this.gx = g.x;
+    this.gy = g.y;
+    this.gz = g.z;
+    this.available = true;
     this._tick();
   }
 
@@ -112,11 +144,14 @@ export class Sensors {
     // Respaldo para navegadores que no dan accelerationIncludingGravity:
     // se reconstruye el vector de gravedad a partir de beta/gamma.
     if (this.available) return;
-    const beta = (event.beta ?? 0) * RAD;
-    const gamma = (event.gamma ?? 0) * RAD;
+    if (event.beta === null || event.gamma === null) return;
+
+    const beta = event.beta * RAD;
+    const gamma = event.gamma * RAD;
     this.gx = -Math.sin(gamma) * 9.81;
     this.gy = Math.sin(beta) * Math.cos(gamma) * 9.81;
     this.gz = -Math.cos(beta) * Math.cos(gamma) * 9.81;
+    this.usingOrientationFallback = true;
     this.available = true;
     this._tick();
   }
@@ -153,16 +188,42 @@ export class Sensors {
   _updateAngles() {
     const raw = this._rawAngles();
     for (const axis of ['x', 'y', 'z']) {
-      this._unwrapped[axis] = unwrapDegrees(this._unwrapped[axis], raw[axis]);
+      // La primera muestra se toma tal cual. Desenrollarla contra el 0 inicial
+      // meteria un salto falso cuando el celular arranca cerca de +-180 grados.
+      this._unwrapped[axis] = this._hasSample
+        ? unwrapDegrees(this._unwrapped[axis], raw[axis])
+        : raw[axis];
+    }
+    this._hasSample = true;
+
+    if (this._calibratePending) {
+      this._calibratePending = false;
+      this._setZero();
     }
   }
 
-  /** Fija el cero: la posicion actual del celular pasa a ser el centro. */
-  calibrate() {
-    this._updateAngles();
+  _setZero() {
     for (const axis of ['x', 'y', 'z']) {
       this._zero[axis] = this._unwrapped[axis];
     }
+  }
+
+  /**
+   * Fija el cero: la posicion actual del celular pasa a ser el centro.
+   *
+   * Si todavia no llego ninguna lectura del sensor, la calibracion queda
+   * pendiente para la primera muestra real. Calibrar contra el valor inicial
+   * inventado dejaria la postura real del telefono como un desvio fijo, y en
+   * los modos por inclinacion eso clava la direccion en el tope: se ve igual
+   * que si el sensor no funcionara.
+   */
+  calibrate() {
+    if (!this._hasSample) {
+      this._calibratePending = true;
+      return;
+    }
+    this._updateAngles();
+    this._setZero();
   }
 
   /**
