@@ -47,15 +47,34 @@ diferencia: para ellos es un mando normal.
 
 ## Instalacion
 
-Necesitas **Python 3.10 o mas nuevo**.
+### Windows
 
-### Windows (donde vas a jugar)
+Baja **`AppGiroscopio-instalador.exe`** de
+[Releases](https://github.com/Oscar-X11/AppGiroscopio/releases), abrelo y dale a
+siguiente. Deja un acceso directo en el escritorio y en el menu Inicio, y se
+desinstala desde *Aplicaciones instaladas* como cualquier programa.
 
-1. Instala el driver **[ViGEmBus](https://github.com/nefarius/ViGEmBus/releases)** (es el que crea el mando virtual). Reinicia si te lo pide.
-2. Descarga o clona este repositorio.
-3. Doble clic en **`start.bat`**.
+No necesitas Python ni saber que es una consola.
 
-El script crea el entorno, instala lo que falta y arranca el receptor.
+La primera vez que lo abras te va a ofrecer instalar **ViGEmBus**, el driver que
+crea el mando virtual. Di que si: sin el, el celular conecta pero los juegos no
+ven ningun mando. Te muestra la version y de donde lo baja antes de hacer nada,
+y no pasa nada si dices que no (puedes instalarlo despues).
+
+> **Sin instalar nada:** el ZIP `portable` de la misma pagina se descomprime
+> donde quieras y se abre `AppGiroscopio.exe`. La unica diferencia es que no
+> deja accesos directos ni la regla del firewall, asi que la primera vez Windows
+> te va a preguntar si permites la conexion: dile que **si**, o el celular no
+> va a poder entrar.
+
+### Windows, desde el codigo
+
+Si prefieres correrlo desde el repositorio, necesitas
+[Python 3.10 o mas nuevo](https://www.python.org/downloads/) e instalar
+[ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) a mano. Despues, doble
+clic en **`start.bat`**: crea el entorno, instala lo que falta y arranca.
+
+Para armar tu propio instalador, mira [compilar.md](docs/compilar.md).
 
 ### Linux
 
@@ -79,16 +98,14 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ## Como se usa
 
-1. Arranca el receptor. Vas a ver algo asi:
+1. Abre AppGiroscopio. Se abre una ventana con un **codigo QR** y la direccion
+   de tu PC, y ahi mismo vas viendo que celulares hay conectados.
 
-   ```
-     Abre esta direccion en el navegador de tu celular:
-         https://192.168.1.42:8443/
+   (Si lo arrancaste desde el codigo con `python -m receiver`, la direccion y el
+   QR salen en la terminal.)
 
-     [QR grande para escanear]
-   ```
-
-2. **Conecta el celular a la misma WiFi que la PC** y abre esa direccion (o escanea el QR).
+2. **Conecta el celular a la misma WiFi que la PC** y escanea el QR, o escribe
+   la direccion en el navegador.
 
 3. El navegador va a decir *"conexion no privada"*. Toca **Avanzado → Continuar**.
    Es tu propia PC; el aviso sale porque el certificado se lo firma ella misma.
@@ -98,8 +115,12 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 5. Abre tu juego. Deberia ver un mando de Xbox 360 conectado.
 
-> **Instalar como app:** desde el menu del navegador, "Agregar a pantalla de
-> inicio". Se abre a pantalla completa y sin barra de direcciones.
+> **Instalar en el celular como app:** desde el menu del navegador, "Agregar a
+> pantalla de inicio". Se abre a pantalla completa y sin barra de direcciones.
+
+> **Varios jugadores:** arranca con `--multi` (o marcalo en la configuracion) y
+> cada celular que se conecte pasa a ser un mando distinto: J1, J2, J3... El
+> panel de la PC los lista con su numero.
 
 ## Ajustes que de verdad importan
 
@@ -187,7 +208,13 @@ receiver/          lado PC (Python)
   server.py        WebSocket + API + archivos estaticos
   certs.py         certificado HTTPS autofirmado
   buttons.py       duracion minima de pulsacion (ver el comentario del modulo)
+  app.py           version de escritorio: ventana propia y driver automatico
+  driver.py        deteccion e instalacion guiada de ViGEmBus
+  recursos.py      donde estan web/ y los perfiles (cambia dentro del .exe)
+appgiroscopio.py   por aqui empieza el .exe
+build/             receta del .exe, del instalador y el icono
 web/               lado celular (PWA, sin dependencias ni build)
+  panel.html       panel de la PC: QR, conectados y estado
   diag.html        diagnostico de sensores y multitactil
   config.html      editor de perfiles
   js/steering.js   los cuatro modos de direccion
@@ -225,6 +252,7 @@ juego.
 - [Guia de uso](docs/guia.md) — cada modo y cada ajuste explicado
 - [Solucion de problemas](docs/problemas.md)
 - [Protocolo](docs/protocolo.md) — para escribir otro cliente
+- [Compilar](docs/compilar.md) — armar el `.exe` y el instalador
 
 ## Licencia
 

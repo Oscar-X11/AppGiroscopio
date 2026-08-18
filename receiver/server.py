@@ -26,13 +26,16 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from . import protocol
+from . import __version__
 from .buttons import DEFAULT_MIN_PRESS, ButtonStretcher
 from .gamepad import AXIS_NAMES, BUTTON_NAMES, VirtualPad, VirtualPadError, create_pad
+from .netinfo import local_ips, render_qr_svg
 from .profiles import ProfileError, ProfileStore
+from .recursos import recurso
 
 log = logging.getLogger(__name__)
 
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+WEB_DIR = recurso("web")
 
 #: Si no llega ningun paquete en este tiempo, damos por muerta la conexion y
 #: soltamos todos los controles. Sin esto, un celular que se desconecta a fondo
@@ -117,6 +120,12 @@ class Receiver:
         self.sessions: set[Session] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._watchdog: asyncio.Task | None = None
+        #: Direccion que se le muestra al usuario. La rellena quien arranca el
+        #: servidor, que es quien sabe si hay TLS y por que interfaz se sirve.
+        self.public_url = ""
+        self.all_urls: list[str] = []
+        #: Callback para cerrar la aplicacion desde el panel.
+        self.on_quit = None
 
     # -- ciclo de vida ----------------------------------------------------
     def start_pad(self) -> None:
@@ -132,6 +141,8 @@ class Receiver:
         app = web.Application()
         app.router.add_get("/ws", self.ws_handler)
         app.router.add_get("/api/status", self.api_status)
+        app.router.add_get("/api/qr", self.api_qr)
+        app.router.add_post("/api/quit", self.api_quit)
         app.router.add_get("/api/profiles", self.api_profiles)
         app.router.add_post("/api/profiles", self.api_save_profile)
         app.router.add_post("/api/profiles/select", self.api_select_profile)
@@ -317,9 +328,33 @@ class Receiver:
         if self.pad is not None:
             self.pad.reset()
 
+    async def api_qr(self, request: web.Request) -> web.StreamResponse:
+        svg = render_qr_svg(self.public_url)
+        if svg is None:
+            raise web.HTTPNotFound(text="falta el paquete 'qrcode'")
+        return web.Response(text=svg, content_type="image/svg+xml",
+                            headers={"Cache-Control": "no-cache"})
+
+    async def api_quit(self, request: web.Request) -> web.StreamResponse:
+        """Cierra el receptor desde el panel.
+
+        Cuando la app corre como programa de escritorio no hay una consola con
+        Ctrl+C a mano, asi que tiene que haber una forma de salir desde la
+        propia interfaz.
+        """
+        log.info("cierre pedido desde el panel")
+        if self.on_quit is not None:
+            self.on_quit()
+        return web.json_response({"ok": True})
+
     async def api_status(self, request: web.Request) -> web.StreamResponse:
         return web.json_response({
             "pcName": self.config.pc_name,
+            "url": self.public_url,
+            "urls": self.all_urls,
+            "version": __version__,
+            "port": self.config.port,
+            "minPressMs": self.config.min_press_ms,
             "backend": self.pad.backend if self.pad else None,
             "profile": self.profile.to_dict(),
             "multiController": self.config.multi_controller,

@@ -1,5 +1,26 @@
 # Guia de uso
 
+## El panel de la PC
+
+Es la ventana que se abre al iniciar AppGiroscopio. No hace falta tocar nada
+para jugar, pero sirve para tres cosas:
+
+**Conectar el celular.** El codigo QR de la izquierda lleva directo a la app.
+Debajo esta la misma direccion escrita, con un boton para copiarla si prefieres
+mandartela por mensaje.
+
+**Ver quien esta conectado.** La tabla lista cada celular con su numero de
+jugador, su direccion IP y, en vivo, lo que esta mandando: direccion, gas,
+freno, cuantos paquetes por segundo y cuantos se perdieron. Si algo va raro,
+esta es la primera parada: unos pocos paquetes perdidos son normales, muchos
+significan WiFi con problemas.
+
+**Saber si falta el driver.** Si arriba sale un aviso amarillo, los juegos no
+van a ver ningun mando por mas bien que conecte el celular.
+
+Los botones de abajo abren el editor de perfiles y la pagina de diagnostico.
+*Salir* cierra el programa entero, no solo la ventana.
+
 ## Modos de direccion
 
 ### Volante en pantalla

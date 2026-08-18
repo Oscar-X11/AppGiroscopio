@@ -4,3 +4,8 @@ __pycache__/
 venv/
 *.pem
 .DS_Store
+
+# Compilacion para Windows (build\build.ps1)
+dist/
+build/obj/
+.venv-build/

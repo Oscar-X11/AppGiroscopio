@@ -126,6 +126,8 @@ async def run(args: argparse.Namespace) -> int:
 
     ip = primary_ip()
     url = f"{scheme}://{ip}:{config.port}/"
+    receiver.public_url = url
+    receiver.all_urls = [f"{scheme}://{h}:{config.port}/" for h in local_ips()]
 
     discovery = None
     if config.discovery:

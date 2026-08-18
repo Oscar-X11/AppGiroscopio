@@ -12,6 +12,8 @@ o sin pytest instalado:
 from __future__ import annotations
 
 import json
+import re
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -459,6 +461,87 @@ def test_player_slots_are_reused():
             if sesion.player == 2:
                 receptor.sessions.discard(sesion)
         assert receptor._assign_player() == 2, "deberia reutilizar el hueco del 2"
+
+
+# ── Empaquetado ─────────────────────────────────────────────────────────
+# El .exe se compila en Windows y aqui no se puede probar, pero si se puede
+# comprobar todo lo que hace que ese .exe funcione: que las rutas de los
+# recursos sean las que el paquete va a tener, que la receta de PyInstaller
+# copie justo esas, y que el icono este bien formado.
+
+def test_recursos_apunta_al_proyecto_sin_empaquetar():
+    from receiver.recursos import raiz, recurso
+
+    assert (raiz() / "receiver" / "__init__.py").is_file()
+    assert recurso("web", "index.html").is_file()
+    assert recurso("receiver", "profiles", "gamepad.json").is_file()
+
+
+def test_recursos_sigue_a_pyinstaller_al_empaquetar():
+    from receiver import recursos
+
+    # PyInstaller descomprime en una carpeta temporal y deja la ruta aqui.
+    with tempfile.TemporaryDirectory() as tmp:
+        anterior = getattr(sys, "_MEIPASS", None)
+        sys._MEIPASS = tmp
+        try:
+            assert recursos.raiz() == Path(tmp)
+            assert recursos.recurso("web") == Path(tmp) / "web"
+        finally:
+            if anterior is None:
+                del sys._MEIPASS
+            else:
+                sys._MEIPASS = anterior
+
+    # Y al salir del modo empaquetado vuelve a mirar el proyecto.
+    assert (recursos.raiz() / "web").is_dir()
+
+
+def test_el_spec_copia_lo_que_recursos_busca():
+    """La receta de PyInstaller y `recursos.py` tienen que estar de acuerdo.
+
+    Si alguien mueve `web/` o cambia el destino en el spec, el .exe compila
+    igual de bien y luego no encuentra ni una pagina. Eso solo se ve al
+    ejecutarlo, y solo en Windows: mejor cazarlo aqui.
+    """
+    from receiver.recursos import raiz
+
+    spec = (raiz() / "build" / "AppGiroscopio.spec").read_text(encoding="utf-8")
+    destinos = re.findall(r'\(str\(RAIZ[^)]*\),\s*"([^"]+)"\)', spec)
+    assert destinos, "no encontre la lista de datos en el spec"
+
+    # Cada destino del spec es la ruta que `recurso()` construira dentro del .exe.
+    esperados = {"web", "receiver/profiles"}
+    assert esperados <= set(destinos), f"al spec le faltan {esperados - set(destinos)}"
+
+    for destino in esperados:
+        assert raiz().joinpath(*destino.split("/")).is_dir()
+
+
+def test_el_icono_de_windows_esta_completo():
+    """Un .ico mal armado no rompe la compilacion: sale un icono en blanco."""
+    from receiver.recursos import raiz
+
+    datos = (raiz() / "build" / "AppGiroscopio.ico").read_bytes()
+    reservado, tipo, cuantos = struct.unpack("<HHH", datos[:6])
+    assert (reservado, tipo) == (0, 1), "no es un archivo de iconos"
+    assert cuantos >= 4, f"solo trae {cuantos} tamanios"
+
+    lados, fin = [], 6 + 16 * cuantos
+    for i in range(cuantos):
+        ancho, alto, _, _, planos, bits, tamanio, donde = struct.unpack(
+            "<BBBBHHII", datos[6 + 16 * i:22 + 16 * i]
+        )
+        lado = ancho or 256                      # el 256 se escribe como 0
+        assert donde + tamanio <= len(datos), f"la imagen de {lado}px se sale del archivo"
+        assert (planos, bits) == (1, 32), f"{lado}px no es de 32 bits"
+        lados.append(lado)
+        fin = max(fin, donde + tamanio)
+
+    assert fin == len(datos), "hay bytes sueltos al final del icono"
+    # Windows pide estos de verdad: 16 en las listas, 32 en la barra de tareas,
+    # 48 en el escritorio, 256 en la vista de iconos grandes.
+    assert {16, 32, 48, 256} <= set(lados), f"faltan tamanios: {sorted(lados)}"
 
 
 def _run_all() -> int:

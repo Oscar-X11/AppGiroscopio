@@ -10,13 +10,23 @@ bloquean que dos dispositivos se vean entre si. Busca en la configuracion del
 router una opcion tipo *AP isolation*, *Client isolation* o *Aislamiento de
 clientes* y desactivala. Si estas en la red de invitados, cambiate a la normal.
 
-**Firewall de Windows.** La primera vez que arranca el receptor, Windows suele
-preguntar si permites la conexion. Si le diste "Cancelar", agrega la regla a
-mano:
+**Firewall de Windows.** Es la causa mas comun, y la mas silenciosa: el celular
+se queda cargando para siempre sin decir nada.
+
+Si instalaste con el instalador, la regla ya esta puesta y esto no te aplica.
+Si usaste el ZIP portable o lo corres desde el codigo, Windows pregunta la
+primera vez si permites la conexion; si le diste "Cancelar", ponla a mano en
+PowerShell **como administrador**:
 
 ```powershell
 New-NetFirewallRule -DisplayName "AppGiroscopio" -Direction Inbound `
   -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private
+```
+
+Para comprobar si la regla existe:
+
+```powershell
+Get-NetFirewallRule -DisplayName "AppGiroscopio"
 ```
 
 **IP equivocada.** Si la PC tiene varias interfaces (WiFi + cable + VPN +
@@ -163,7 +173,11 @@ vez.
 
 ## Los juegos no ven ningun mando
 
-Fijate en la linea **"Mando virtual"** al arrancar el receptor:
+En el panel de la PC, mira el recuadro **"Mando virtual"**. Si dice *sin driver*
+y arriba sale un aviso amarillo, ese es el problema: falta ViGEmBus. Cierra
+AppGiroscopio y vuelve a abrirlo, y cuando ofrezca instalar el driver di que si.
+
+Desde la terminal es la linea **"Mando virtual"** al arrancar el receptor:
 
 - Dice `dummy` → no hay driver. En Windows instala
   [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) y reinicia.
@@ -311,6 +325,29 @@ autofirmados, porque no puede registrar el service worker. La app funciona
 igual desde el navegador; solo pierdes el icono en la pantalla de inicio.
 
 En Android suele funcionar despues de aceptar el certificado una vez y recargar.
+
+## Windows dice que el programa no es seguro / el antivirus lo borra
+
+Le pasa a cualquier programa nuevo que no este firmado con un certificado de
+pago. SmartScreen muestra "Windows protegio su PC": toca **Mas informacion →
+Ejecutar de todas formas**.
+
+Si el antivirus directamente borra `AppGiroscopio.exe`, es un falso positivo por
+como esta armado el archivo (PyInstaller mete el interprete de Python dentro del
+ejecutable, y ese patron lo comparten algunos programas maliciosos). Agrega una
+excepcion para la carpeta donde lo instalaste, o compilalo tu mismo siguiendo
+[compilar.md](compilar.md).
+
+## Desinstalar
+
+*Configuracion → Aplicaciones → Aplicaciones instaladas → AppGiroscopio →
+Desinstalar.* Al terminar pregunta si quieres borrar tambien tus ajustes,
+perfiles y el certificado (la carpeta `%USERPROFILE%\.appgiroscopio`). Si
+piensas reinstalar, responde que no y se conserva todo.
+
+El driver ViGEmBus se desinstala aparte, desde la misma lista de aplicaciones.
+Ojo: otros programas de mandos virtuales tambien lo usan.
+
 
 ## Varios celulares a la vez
 

@@ -85,6 +85,45 @@ async def start_discovery(pc_name: str, url: str) -> asyncio.DatagramTransport |
         return None
 
 
+def render_qr_svg(text: str, size: int = 220) -> str | None:
+    """QR como SVG, para el panel de la PC.
+
+    Se dibuja a mano en vez de usar el generador de imagenes de la libreria
+    para no arrastrar Pillow: un QR son cuadrados negros, y en SVG eso es un
+    solo `path`.
+    """
+    try:
+        import qrcode
+    except ImportError:
+        return None
+
+    qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(text)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    n = len(matrix)
+
+    partes = []
+    for y, fila in enumerate(matrix):
+        x = 0
+        while x < n:
+            if fila[x]:
+                ancho = 1
+                while x + ancho < n and fila[x + ancho]:
+                    ancho += 1
+                partes.append(f"M{x} {y}h{ancho}v1h-{ancho}z")
+                x += ancho
+            else:
+                x += 1
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {n} {n}" '
+        f'width="{size}" height="{size}" shape-rendering="crispEdges">'
+        f'<rect width="{n}" height="{n}" fill="#fff"/>'
+        f'<path d="{"".join(partes)}" fill="#000"/></svg>'
+    )
+
+
 def render_qr(text: str) -> str | None:
     """QR en caracteres para escanear la URL desde el celular."""
     try:

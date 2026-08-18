@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AppGiroscopio</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg:#0b0d14; --panel:#131725; --line:rgba(255,255,255,.10); --text:#e8ecf6;
+    --muted:#8791a8; --accent:#22d3ee; --good:#34d399; --warn:#fbbf24; --bad:#f87171;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; padding:22px; background:var(--bg); color:var(--text);
+    font:14px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-user-select:none; user-select:none;
+  }
+  .wrap { max-width:760px; margin:0 auto; }
+
+  header { display:flex; align-items:center; gap:12px; margin-bottom:20px; }
+  header img { width:40px; height:40px; }
+  h1 { font-size:19px; margin:0; font-weight:800; }
+  h1 span { color:var(--accent); }
+  .version { font-size:11px; color:var(--muted); }
+  .estado {
+    margin-left:auto; display:inline-flex; align-items:center; gap:7px;
+    font-size:12px; padding:6px 11px; border-radius:999px;
+    border:1px solid var(--line); background:var(--panel);
+  }
+  .estado i { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .estado.on i  { background:var(--good); box-shadow:0 0 8px var(--good); }
+  .estado.off i { background:var(--bad); }
+
+  .card {
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:16px 18px; margin-bottom:14px;
+  }
+  .card h2 {
+    font-size:11px; letter-spacing:1.2px; text-transform:uppercase;
+    color:var(--muted); margin:0 0 12px;
+  }
+
+  .conectar { display:flex; gap:20px; align-items:center; }
+  .qr {
+    flex:0 0 auto; width:186px; height:186px; background:#fff;
+    border-radius:12px; padding:8px; display:grid; place-items:center;
+  }
+  .qr svg { width:100%; height:100%; display:block; }
+  .pasos { flex:1 1 auto; min-width:0; }
+  .pasos ol { margin:0; padding-left:20px; }
+  .pasos li { margin:7px 0; }
+  .url {
+    display:flex; gap:8px; align-items:center; margin-top:12px;
+  }
+  .url code {
+    flex:1 1 auto; min-width:0; padding:9px 11px; border-radius:9px;
+    background:var(--bg); border:1px solid var(--line);
+    font:13px ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--accent); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    user-select:text;
+  }
+
+  button {
+    font:inherit; padding:9px 14px; border-radius:9px; cursor:pointer;
+    border:1px solid var(--line); background:var(--bg); color:var(--text);
+  }
+  button:hover { background:rgba(255,255,255,.06); }
+  button.primary { background:var(--accent); color:#04121a; font-weight:700; border-color:transparent; }
+  button.peligro:hover { border-color:var(--bad); color:var(--bad); }
+
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid rgba(255,255,255,.05); }
+  th { font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); font-weight:600; }
+  td { font-variant-numeric:tabular-nums; }
+  .jugador {
+    display:inline-block; min-width:26px; text-align:center; padding:2px 7px;
+    border-radius:6px; background:rgba(34,211,238,.16); color:var(--accent); font-weight:700;
+  }
+  .vacio { color:var(--muted); font-size:13px; padding:14px 0; text-align:center; }
+
+  .datos { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .dato { background:rgba(255,255,255,.03); border:1px solid var(--line); border-radius:10px; padding:9px 11px; }
+  .dato b { display:block; font-size:15px; }
+  .dato span { font-size:10px; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; }
+  .dato b.malo { color:var(--bad); }
+
+  .pie { display:flex; gap:8px; align-items:center; margin-top:18px; }
+  .pie .hueco { flex:1 1 auto; }
+  .aviso {
+    margin-top:12px; padding:11px 13px; border-radius:10px; font-size:13px;
+    border:1px solid rgba(251,191,36,.4); background:rgba(251,191,36,.10); color:var(--warn);
+  }
+  .aviso[hidden] { display:none; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <img src="icons/icon.svg" alt="">
+    <div>
+      <h1>App<span>Giroscopio</span></h1>
+      <div class="version" id="version">—</div>
+    </div>
+    <span class="estado" id="estado"><i></i><span id="estado-txt">Conectando…</span></span>
+  </header>
+
+  <div class="aviso" id="aviso-driver" hidden></div>
+
+  <div class="card">
+    <h2>Conecta tu celular</h2>
+    <div class="conectar">
+      <div class="qr" id="qr"></div>
+      <div class="pasos">
+        <ol>
+          <li>Conecta el celular a <b>la misma WiFi</b> que esta PC.</li>
+          <li>Escanea el codigo con la camara, o escribe la direccion.</li>
+          <li>El navegador dira <b>"conexion no privada"</b>: toca
+              <b>Avanzado → Continuar</b>. Es esta misma PC.</li>
+          <li>Toca <b>Empezar</b> y acepta el permiso de sensores.</li>
+        </ol>
+        <div class="url">
+          <code id="url">—</code>
+          <button id="copiar">Copiar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Celulares conectados</h2>
+    <div id="clientes"><div class="vacio">Ninguno todavia. Escanea el codigo con tu celular.</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Estado</h2>
+    <div class="datos" id="datos"></div>
+  </div>
+
+  <div class="pie">
+    <button id="perfiles">Perfiles y mapeo de botones</button>
+    <button id="diagnostico">Diagnostico</button>
+    <span class="hueco"></span>
+    <button class="peligro" id="salir">Salir</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let ultimaUrl = '';
+let refresco = null;
+
+async function refrescar() {
+  if (!$('estado')) return;      // la pagina ya se reemplazo (al salir)
+  let s;
+  try {
+    s = await (await fetch('api/status')).json();
+  } catch {
+    $('estado').className = 'estado off';
+    $('estado-txt').textContent = 'Receptor detenido';
+    return;
+  }
+
+  $('estado').className = 'estado on';
+  $('estado-txt').textContent = 'Receptor activo';
+  $('version').textContent = `v${s.version} · ${s.pcName}`;
+
+  if (s.url && s.url !== ultimaUrl) {
+    ultimaUrl = s.url;
+    $('url').textContent = s.url;
+    // El QR se pide al receptor porque es quien sabe la direccion buena de
+    // entre todas las interfaces de red que pueda tener la PC.
+    try { $('qr').innerHTML = await (await fetch('api/qr')).text(); }
+    catch { $('qr').textContent = 'sin QR'; }
+  }
+
+  // Sin driver los juegos no ven nada: es lo primero que hay que decir.
+  const aviso = $('aviso-driver');
+  if (s.backend === 'dummy') {
+    aviso.hidden = false;
+    aviso.innerHTML =
+      '<b>Falta el driver del mando virtual.</b> La conexion con el celular ' +
+      'funciona, pero los juegos no van a ver ningun mando. Instala ' +
+      '<a href="https://github.com/nefarius/ViGEmBus/releases" target="_blank" ' +
+      'rel="noreferrer">ViGEmBus</a> y vuelve a abrir AppGiroscopio.';
+  } else {
+    aviso.hidden = true;
+  }
+
+  pintarClientes(s.clients);
+  pintarDatos(s);
+}
+
+function pintarClientes(clientes) {
+  const caja = $('clientes');
+  if (!clientes.length) {
+    caja.innerHTML = '<div class="vacio">Ninguno todavia. Escanea el codigo con tu celular.</div>';
+    return;
+  }
+  const tabla = document.createElement('table');
+  tabla.innerHTML =
+    '<thead><tr><th>Jugador</th><th>Direccion IP</th><th>Direccion</th>' +
+    '<th>Gas / Freno</th><th>Paquetes</th><th>Perdidos</th></tr></thead>';
+  const cuerpo = document.createElement('tbody');
+  for (const c of clientes.sort((a, b) => a.player - b.player)) {
+    const tr = document.createElement('tr');
+    const celdas = [
+      `<span class="jugador">J${c.player}</span>`,
+      c.remote,
+      c.steering.toFixed(2),
+      `${c.throttle.toFixed(2)} / ${c.brake.toFixed(2)}`,
+      `${c.stats.rate}/s`,
+      String(c.stats.dropped),
+    ];
+    tr.innerHTML = celdas.map((v) => `<td>${v}</td>`).join('');
+    cuerpo.append(tr);
+  }
+  tabla.append(cuerpo);
+  caja.textContent = '';
+  caja.append(tabla);
+}
+
+function pintarDatos(s) {
+  const datos = [
+    [s.backend === 'dummy' ? 'sin driver' : s.backend, 'Mando virtual', s.backend === 'dummy'],
+    [s.profile?.name ?? '—', 'Perfil activo'],
+    [s.multiController ? 'si' : 'no', 'Varios mandos'],
+    [`${s.minPressMs} ms`, 'Pulsacion minima'],
+  ];
+  const caja = $('datos');
+  caja.textContent = '';
+  for (const [valor, etiqueta, malo] of datos) {
+    const d = document.createElement('div');
+    d.className = 'dato';
+    const b = document.createElement('b');
+    b.textContent = valor;
+    if (malo) b.className = 'malo';
+    const sp = document.createElement('span');
+    sp.textContent = etiqueta;
+    d.append(b, sp);
+    caja.append(d);
+  }
+}
+
+$('copiar').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(ultimaUrl);
+    $('copiar').textContent = 'Copiado ✓';
+  } catch {
+    $('copiar').textContent = 'Copia a mano';
+  }
+  setTimeout(() => { $('copiar').textContent = 'Copiar'; }, 1600);
+};
+$('perfiles').onclick = () => window.open('config.html', '_blank');
+$('diagnostico').onclick = () => window.open('diag.html', '_blank');
+
+$('salir').onclick = async () => {
+  if (!confirm('¿Cerrar AppGiroscopio? Los celulares conectados perderan el control.')) return;
+  // Parar el refresco antes de vaciar la pagina: si no, el siguiente ciclo
+  // busca elementos que ya no existen y revienta en consola.
+  clearInterval(refresco);
+  refresco = null;
+  try { await fetch('api/quit', { method: 'POST' }); } catch { /* ya se cerro */ }
+  document.body.innerHTML =
+    '<div class="wrap" style="text-align:center;padding-top:80px">' +
+    '<h1>Hasta luego</h1><p style="color:#8791a8">Ya puedes cerrar esta ventana.</p></div>';
+  setTimeout(() => window.close(), 900);
+};
+
+refrescar();
+refresco = setInterval(refrescar, 700);
+</script>
+</body>
+</html>

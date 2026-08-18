@@ -52,10 +52,11 @@ from pathlib import Path
 
 from .gamepad import AXIS_NAMES, BUTTON_NAMES, TRIGGER_AXES, VirtualPad
 from .protocol import AXES, BUTTONS, PadState
+from .recursos import recurso
 
 log = logging.getLogger(__name__)
 
-BUILTIN_DIR = Path(__file__).parent / "profiles"
+BUILTIN_DIR = recurso("receiver", "profiles")
 
 
 class ProfileError(ValueError):
