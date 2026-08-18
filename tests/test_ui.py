@@ -172,6 +172,45 @@ async def correr(base: str, chromium: str | None) -> int:
         r.check("calibra contra la primera lectura real", ang < 2, f"{ang:.2f}°")
         await pg2.close()
 
+        # ── Botones ──────────────────────────────────────────────────────
+        # Un toque mas corto que un cuadro de juego (16.7ms a 60fps) no debe
+        # perderse: el receptor no puede estirar un boton que nunca llego.
+        print("\nBotones")
+        await pg.evaluate("appGiroscopio._onButton('a', true); appGiroscopio._onButton('a', false);")
+        vistos = []
+        for _ in range(3):
+            vistos.append(await pg.evaluate("appGiroscopio._tick(); appGiroscopio.frame.isPressed('a')"))
+        r.check("un toque de un instante llega a marcarse", any(vistos), f"{vistos}")
+
+        # Con tiempo real de por medio, el pulso se suelta solo.
+        await pg.evaluate("appGiroscopio._onButton('b', true); appGiroscopio._onButton('b', false);")
+        vistos_b = []
+        for _ in range(10):
+            await pg.wait_for_timeout(20)
+            vistos_b.append(await pg.evaluate("appGiroscopio._tick(); appGiroscopio.frame.isPressed('b')"))
+        r.check("y se suelta solo sin quedarse pegado", vistos_b[0] and not all(vistos_b), f"{vistos_b}")
+
+        # Cinco toques rapidos y seguidos: ninguno se pierde, cada uno cuenta.
+        await pg.evaluate("""() => {
+          window.__flancos = 0;
+          window.__arriba_antes = false;
+        }""")
+        for i in range(5):
+            await pg.evaluate("appGiroscopio._onButton('x', true)")
+            await pg.wait_for_timeout(10)
+            await pg.evaluate("appGiroscopio._onButton('x', false)")
+            await pg.wait_for_timeout(30)
+        for _ in range(30):
+            await pg.evaluate("""() => {
+              appGiroscopio._tick();
+              const arriba = appGiroscopio.frame.isPressed('x');
+              if (arriba && !window.__arriba_antes) window.__flancos++;
+              window.__arriba_antes = arriba;
+            }""")
+            await pg.wait_for_timeout(20)
+        flancos = await pg.evaluate("window.__flancos")
+        r.check("varios toques rapidos seguidos se cuentan por separado", flancos >= 2, f"{flancos} flancos de {5} toques")
+
         # ── Ajustes ──────────────────────────────────────────────────────
         print("\nAjustes")
         estado = await pg.evaluate("""(async () => {

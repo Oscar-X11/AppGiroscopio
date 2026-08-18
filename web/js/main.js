@@ -21,6 +21,7 @@ import { Sensors } from './sensors.js';
 import { SteeringEngine, MODES } from './steering.js';
 import { StateFrame, BUTTONS } from './protocol.js';
 import { ButtonControl, LookPad, PedalControl, StickControl, WheelControl, clamp } from './controls.js';
+import { PulseShaper } from './buttons.js';
 import { pedalCurve, clamp11 } from './curves.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +40,9 @@ class App {
     this.frame = new StateFrame();
 
     this.buttons = new Map();
+    // Los botones no van directos al frame: pasan por aqui, que convierte cada
+    // toque en un pulso que el juego pueda ver. Ver web/js/buttons.js.
+    this.pulsos = new PulseShaper(() => this.settings.buttons);
     this.pedals = {};
     this.sticks = {};
     this.air = 0;
@@ -268,7 +272,8 @@ class App {
 
   _onButton(name, pressed) {
     if (this.layout.editing) return;
-    this.frame.setButton(name, pressed);
+    if (pressed) this.pulsos.press(name, performance.now());
+    else this.pulsos.release(name);
 
     if (pressed && this.settings.haptics.buttonFeedback) {
       this.haptics.play(name === 'shift_up' || name === 'shift_down' ? 'shift' : 'press');
@@ -498,6 +503,7 @@ class App {
 
   _releaseAll() {
     for (const button of this.buttons.values()) button.release();
+    this.pulsos.releaseAll();
     this.frame.clearButtons();
     this.pedals.throttle?.reset();
     this.pedals.brake?.reset();
@@ -522,6 +528,10 @@ class App {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this._lastTick) / 1000);
     this._lastTick = now;
+
+    // Primero los botones, para que el aire —que escribe sus bits mas abajo a
+    // partir del angulo del celular— siga mandando sobre los suyos.
+    this.pulsos.apply(this.frame, now);
 
     this.steering.update(dt);
     this.lookpad.update(dt);

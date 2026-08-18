@@ -68,6 +68,13 @@ export const DEFAULTS = {
     returnToCenter: true,
   },
 
+  //: Forma de las pulsaciones. Ver web/js/buttons.js: un toque muy rapido se
+  //: perderia entero, y dos seguidos se fundirian en uno solo.
+  buttons: {
+    pulseMs: 60,          // minimo que se mantiene pulsado, aunque sueltes antes
+    gapMs: 50,            // minimo que se suelta antes de poder volver a pulsar
+  },
+
   haptics: {
     enabled: true,
     strength: 1.0,
@@ -332,6 +339,19 @@ export const SETTINGS_SCHEMA = [
         min: 0.1, max: 2, step: 0.05, showIf: (s) => s.look.gyroAim },
       { path: 'look.invertY', label: 'Invertir eje Y', type: 'toggle' },
       { path: 'look.returnToCenter', label: 'Volver al centro', type: 'toggle' },
+    ],
+  },
+  {
+    id: 'buttons',
+    resets: ['buttons'],
+    title: 'Botones',
+    items: [
+      { path: 'buttons.pulseMs', label: 'Duracion minima', type: 'range',
+        min: 20, max: 150, step: 5, unit: 'ms',
+        help: 'Cuanto se mantiene pulsado un boton aunque sueltes antes. Los juegos leen el mando una vez por cuadro: por debajo de 33 ms un toque rapido puede pasar desapercibido en juegos a 30 fps.' },
+      { path: 'buttons.gapMs', label: 'Separacion minima', type: 'range',
+        min: 20, max: 150, step: 5, unit: 'ms',
+        help: 'Cuanto se queda suelto antes de poder pulsarse otra vez. Sin esta pausa, dos toques seguidos se funden en una sola pulsacion larga. Bajalo si martilleas botones y quieres mas velocidad.' },
     ],
   },
   {
