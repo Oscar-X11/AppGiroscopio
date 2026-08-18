@@ -249,6 +249,21 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
     return 0
 
 
+def _configurar_registro(user_dir: Path) -> None:
+    """A un archivo cuando es el .exe, a la consola cuando es el codigo.
+
+    Quedarse sin registro es un fastidio; no abrir la aplicacion, no. Por eso
+    si el archivo no se puede escribir se sigue igual, sin el.
+    """
+    destino = str(user_dir / "appgiroscopio.log") if getattr(sys, "frozen", False) else None
+    formato = "  [%(levelname)s] %(message)s"
+    try:
+        logging.basicConfig(level=logging.INFO, format=formato, filename=destino)
+    except OSError as exc:
+        logging.basicConfig(level=logging.INFO, format=formato)
+        log.warning("no se pudo escribir el registro en %s: %s", destino, exc)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(prog="AppGiroscopio", add_help=True)
@@ -259,14 +274,21 @@ def main(argv: list[str] | None = None) -> int:
                         help="no comprobar el driver del mando virtual")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="  [%(levelname)s] %(message)s",
-        filename=str(args.user_dir / "appgiroscopio.log")
-        if getattr(sys, "frozen", False) else None,
-    )
+    # La carpeta va PRIMERO. `basicConfig` abre el archivo de registro al
+    # vuelo, y si el directorio no existe revienta antes de que arranque nada.
+    # En una PC recien instalada no existe, asi que la aplicacion se moria al
+    # primer doble clic y —al no tener consola— sin decir una palabra.
+    try:
+        args.user_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _mensaje(
+            f"No se pudo crear la carpeta de configuracion:\n\n"
+            f"{args.user_dir}\n\n{exc}",
+            _MB_ICONERROR,
+        )
+        return 1
 
-    args.user_dir.mkdir(parents=True, exist_ok=True)
+    _configurar_registro(args.user_dir)
     if not args.saltar_driver:
         asegurar_driver()
 

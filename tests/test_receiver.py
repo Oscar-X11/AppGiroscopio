@@ -11,6 +11,7 @@ o sin pytest instalado:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import struct
@@ -542,6 +543,79 @@ def test_el_icono_de_windows_esta_completo():
     # Windows pide estos de verdad: 16 en las listas, 32 en la barra de tareas,
     # 48 en el escritorio, 256 en la vista de iconos grandes.
     assert {16, 32, 48, 256} <= set(lados), f"faltan tamanios: {sorted(lados)}"
+
+
+def test_arranca_con_la_carpeta_de_usuario_sin_crear():
+    """El primer doble clic, en una PC donde `~/.appgiroscopio` aun no existe.
+
+    Esto fallaba de verdad: `logging.basicConfig` abria el archivo de registro
+    antes de que nadie creara la carpeta, el programa moria de un
+    FileNotFoundError y, al no tener consola, no se veia absolutamente nada.
+
+    Para que la prueba comprueba algo hacen falta dos cosas, y sin ellas pasa
+    sin mirar nada: fingir que estamos dentro del .exe (si no, no se escribe
+    ningun archivo) y vaciar los manejadores del logger raiz (si no,
+    `basicConfig` se va de vacio en cuanto ve uno puesto).
+    """
+    from receiver import app
+
+    with _registro_limpio(), tempfile.TemporaryDirectory() as tmp:
+        destino = Path(tmp) / "todavia" / "no" / "existe"
+        llamadas = []
+
+        async def correr_falso(user_dir, abrir_ventana=True):
+            llamadas.append((user_dir, abrir_ventana))
+            return 0
+
+        original = app.correr
+        app.correr = correr_falso
+        try:
+            codigo = app.main(["--user-dir", str(destino), "--sin-ventana", "--saltar-driver"])
+        finally:
+            app.correr = original
+
+        assert codigo == 0, "el arranque devolvio error"
+        assert destino.is_dir(), "no se creo la carpeta de configuracion"
+        assert (destino / "appgiroscopio.log").is_file(), "no se escribio el registro"
+        assert llamadas and llamadas[0][1] is False
+
+
+def test_el_registro_no_impide_arrancar():
+    """Sin poder escribir el registro se sigue igual: es un fastidio, no un fin."""
+    import logging
+    from receiver import app
+
+    with _registro_limpio(), tempfile.TemporaryDirectory() as tmp:
+        # Un archivo donde deberia ir la carpeta: crearla es imposible.
+        estorbo = Path(tmp) / "estorbo"
+        estorbo.write_text("no soy una carpeta")
+        app._configurar_registro(estorbo / "dentro")
+        assert logging.getLogger().handlers, "se quedo sin ningun manejador"
+
+
+@contextlib.contextmanager
+def _registro_limpio():
+    """Finge el modo empaquetado y deja el logger raiz como estaba al salir."""
+    import logging
+
+    raiz = logging.getLogger()
+    previos, nivel = raiz.handlers[:], raiz.level
+    congelado = getattr(sys, "frozen", None)
+    raiz.handlers.clear()
+    sys.frozen = True
+    try:
+        yield
+    finally:
+        for h in raiz.handlers:
+            if h not in previos:
+                h.close()
+        raiz.handlers[:] = previos
+        raiz.setLevel(nivel)
+        if congelado is None:
+            del sys.frozen
+        else:
+            sys.frozen = congelado
+
 
 
 def _run_all() -> int:

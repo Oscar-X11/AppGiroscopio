@@ -104,8 +104,13 @@ jobs:
           # servidor y se le manda cerrar. Si algo falto al empaquetar (un
           # modulo, la carpeta web/, los perfiles) esto lo caza aqui y no en la
           # PC de quien lo baje.
+          # Se guarda lo que escupa el programa: es un .exe sin consola, asi
+          # que si se cae al arrancar esta es la unica forma de ver por que.
+          $salida  = Join-Path $env:RUNNER_TEMP 'app-salida.txt'
+          $errores = Join-Path $env:RUNNER_TEMP 'app-errores.txt'
           $app = Start-Process -PassThru -FilePath 'dist\AppGiroscopio\AppGiroscopio.exe' `
-                 -ArgumentList '--sin-ventana', '--saltar-driver'
+                 -ArgumentList '--sin-ventana', '--saltar-driver' `
+                 -RedirectStandardOutput $salida -RedirectStandardError $errores
           $estado = $null
           foreach ($intento in 1..30) {
             Start-Sleep -Seconds 1
@@ -117,13 +122,23 @@ jobs:
           }
           if (-not $estado) {
             $app | Stop-Process -Force -ErrorAction SilentlyContinue
+            Write-Host ""; Write-Host "--- salida del programa ---"
+            Get-Content $salida  -ErrorAction SilentlyContinue
+            Write-Host ""; Write-Host "--- errores ---"
+            Get-Content $errores -ErrorAction SilentlyContinue
+            Write-Host ""; Write-Host "--- registro ---"
+            Get-Content "$env:USERPROFILE\.appgiroscopio\appgiroscopio.log" -ErrorAction SilentlyContinue
             throw "El .exe no llego a responder."
           }
           Write-Host "version   : $($estado.version)"
           Write-Host "perfil    : $($estado.profile.name)"
           Write-Host "backend   : $($estado.backend)"
-          # En el runner no hay driver ViGEmBus, asi que 'dummy' es lo correcto;
-          # lo que se comprueba es que arranque y sirva, no que mueva un mando.
+          # El driver se instalo en un paso anterior, asi que aqui se espera
+          # 'vigem-x360' y no 'dummy': la compilacion comprueba de paso que el
+          # mando virtual de verdad se puede crear desde el .exe.
+          if ($estado.backend -eq 'dummy') {
+            throw "el .exe no encontro el mando virtual pese a estar el driver"
+          }
           foreach ($pagina in 'index.html', 'panel.html', 'config.html', 'diag.html') {
             $r = Invoke-WebRequest "https://127.0.0.1:8443/$pagina" -SkipCertificateCheck
             Write-Host ("pagina    : {0,-14} {1}  {2} bytes" -f $pagina, $r.StatusCode, $r.RawContentLength)
