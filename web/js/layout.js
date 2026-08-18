@@ -8,6 +8,7 @@
 // controles utiles en cada una son distintos.
 
 const STORAGE_KEY = 'appgiroscopio.layout.v1';
+const PRESETS_KEY = 'appgiroscopio.presets.v1';
 
 export class LayoutEditor {
   constructor(root, { onToast } = {}) {
@@ -126,6 +127,83 @@ export class LayoutEditor {
     this._write();
     this.apply();
     this.onToast?.('Disposicion original restaurada');
+  }
+
+  // ── Disposiciones guardadas ──────────────────────────────────────────
+  //
+  // Cada juego pide una colocacion distinta: en un shooter quieres los sticks
+  // grandes y los botones a mano, en un juego de autos el volante enorme y los
+  // pedales en los bordes. Rehacerlo cada vez no tiene sentido, asi que se
+  // guardan con nombre y se cargan de un toque.
+
+  _readPresets() {
+    try {
+      const raw = localStorage.getItem(PRESETS_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _writePresets(presets) {
+    try {
+      localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+    } catch { /* sin almacenamiento: se pierden al cerrar */ }
+  }
+
+  listPresets() {
+    return Object.keys(this._readPresets()).sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
+  /** Guarda la colocacion actual de **los dos modos** con ese nombre. */
+  savePreset(name) {
+    const limpio = String(name).trim().slice(0, 40);
+    if (!limpio) return false;
+    const presets = this._readPresets();
+    // Se parte de la disposicion de fabrica y encima va lo que el usuario haya
+    // movido, para que el preset quede completo aunque solo tocara un control.
+    presets[limpio] = {
+      wheel: { ...(this.defaults?.wheel ?? {}), ...(this.saved.wheel ?? {}) },
+      gamepad: { ...(this.defaults?.gamepad ?? {}), ...(this.saved.gamepad ?? {}) },
+    };
+    this._writePresets(presets);
+    return true;
+  }
+
+  loadPreset(name) {
+    const preset = this._readPresets()[name];
+    if (!preset) return false;
+    this.saved.wheel = { ...(preset.wheel ?? {}) };
+    this.saved.gamepad = { ...(preset.gamepad ?? {}) };
+    this._write();
+    this.apply();
+    return true;
+  }
+
+  deletePreset(name) {
+    const presets = this._readPresets();
+    if (!(name in presets)) return false;
+    delete presets[name];
+    this._writePresets(presets);
+    return true;
+  }
+
+  /** Todo lo de disposicion, para exportar. */
+  exportState() {
+    return { current: this.saved, presets: this._readPresets() };
+  }
+
+  importState(state) {
+    if (!state || typeof state !== 'object') return false;
+    if (state.current && typeof state.current === 'object') {
+      this.saved = state.current;
+      this._write();
+      this.apply();
+    }
+    if (state.presets && typeof state.presets === 'object') {
+      this._writePresets(state.presets);
+    }
+    return true;
   }
 
   _select(el) {

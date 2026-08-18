@@ -224,6 +224,44 @@ un motor fuerte se simula con pulsos mas largos y seguidos. Se acerca bastante.
 
 En iPhone la vibracion desde el navegador todavia no esta permitida por Apple.
 
+## ¿Que hace cada cosa?
+
+Primera pestania de Ajustes. Lista los botones de la barra y **cada control en
+pantalla con lo que manda al juego segun el perfil activo**: no "FRENO MANO",
+sino "FRENO MANO → boton A". Si algo sale como *sin asignar en este perfil*, ese
+control no hace nada ahora mismo; puedes darle destino en `config.html` desde la
+PC, o cambiar de perfil.
+
+## Restablecer
+
+Cada seccion de Ajustes tiene su propio boton al final: **Restablecer
+direccion**, **Restablecer joysticks**, etc. Devuelve solo esa parte a como
+venia, sin tirar todo lo demas que ya tenias afinado. El **Restablecer todo** del
+pie sigue estando, para empezar de cero.
+
+## Disposiciones guardadas (Ajustes → Controles)
+
+Guarda la colocacion actual con un nombre y recuperala de un toque. Guarda **los
+dos modos a la vez** (volante y mando), porque cambiar de juego normalmente
+implica cambiar los dos.
+
+Util para tener, por ejemplo, una "Carreras" con el volante grande y los pedales
+en los bordes, y otra "A pie" con los sticks a mano.
+
+## Copia de seguridad (Ajustes → Pantalla y red)
+
+**Exportar** deja toda la configuracion (ajustes, disposicion y disposiciones
+guardadas) como texto y lo copia al portapapeles. Guardalo donde quieras.
+**Importar** la restaura pegando ese texto: sirve para volver atras, para pasarla
+a otro celular o para compartir tu configuracion con alguien.
+
+## Si se cae la conexion
+
+Aparece un aviso a pantalla completa, no un puntito en una esquina: a media
+partida hay que enterarse al instante. El aviso **deja pasar los toques**, asi
+que si la conexion vuelve en mitad de una curva el volante sigue respondiendo por
+debajo. Se va solo al reconectar.
+
 ## Perfiles de juego
 
 Un perfil dice a que eje o boton del mando virtual va cada entrada del celular.

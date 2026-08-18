@@ -220,6 +220,38 @@ class App {
     }
   }
 
+  /**
+   * Que entrada logica manda cada control en pantalla. Con esto y el perfil
+   * activo se puede decirle al usuario a que llega cada boton dentro del
+   * juego, en vez de solo como se llama.
+   */
+  static controlGuide() {
+    return {
+      wheel: { inputs: ['steering'] },
+      'stick-left': { inputs: ['stick_x', 'stick_y'] },
+      'stick-right': { inputs: ['look_x', 'look_y'] },
+      lookpad: { inputs: ['look_x', 'look_y'] },
+      'pedal-brake': { inputs: ['brake'] },
+      'pedal-throttle': { inputs: ['throttle'] },
+      dpad: { inputs: ['dpad_up', 'dpad_down', 'dpad_left', 'dpad_right'] },
+      'btn-a': { inputs: ['a'] },
+      'btn-b': { inputs: ['b'] },
+      'btn-x': { inputs: ['x'] },
+      'btn-y': { inputs: ['y'] },
+      l3: { inputs: ['l3'] },
+      r3: { inputs: ['r3'] },
+      lb: { inputs: ['lb'] },
+      rb: { inputs: ['rb'] },
+      lt: { note: 'Lleva el pedal de freno al 100%' },
+      rt: { note: 'Lleva el pedal de acelerador al 100%' },
+      car: { inputs: ['handbrake', 'horn', 'camera'] },
+      shift: { inputs: ['shift_up', 'shift_down'] },
+      air: { inputs: ['air_up', 'air_down'] },
+      custom: { inputs: ['custom1', 'custom2', 'custom3', 'custom4', 'custom5', 'custom6'] },
+      system: { inputs: ['back', 'start', 'guide'] },
+    };
+  }
+
   /** Nombre legible de cada control, para la lista de "Controles". */
   static controlLabels() {
     return {
@@ -337,6 +369,8 @@ class App {
       root: $('settings-body'),
       tabsRoot: $('settings-tabs'),
       controlLabels: App.controlLabels(),
+      controlGuide: App.controlGuide(),
+      layout: this.layout,
       onChange: (path) => this._onSettingChange(path),
     });
     $('settings-version').textContent = `protocolo v1 · ${location.host}`;
@@ -378,6 +412,7 @@ class App {
         this._releaseAll();
         $('hud-rtt').textContent = '--';
       }
+      this._renderOffline(state);
     });
 
     this.connection.addEventListener('message', (event) => {
@@ -390,6 +425,9 @@ class App {
         }
       } else if (msg.type === 'profile') {
         $('profile-select').value = msg.profile.id;
+        // La guia muestra a que llega cada control con el perfil activo, asi
+        // que si cambia el perfil hay que repintarla.
+        if (!$('settings').hidden) this.panel?.render();
       } else if (msg.type === 'error') {
         this.toast(msg.message ?? 'Error del receptor');
       }
@@ -398,6 +436,24 @@ class App {
     this.connection.addEventListener('rumble', (event) => {
       this.haptics.setRumble(event.detail.large, event.detail.small);
     });
+  }
+
+  /**
+   * Aviso de conexion caida.
+   *
+   * Solo aparece una vez que ya se estaba jugando: durante el primer intento
+   * de conexion seria ruido, porque todavia no hay nada que perder.
+   */
+  _renderOffline(state) {
+    const box = $('offline');
+    if (!this.started || state === 'open' || state === 'idle') {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    $('offline-detail').textContent = state === 'connecting'
+      ? 'Reconectando…'
+      : 'Revisa que el receptor siga abierto en la PC y que sigas en la misma WiFi';
   }
 
   _fillProfiles(profiles, activeId) {

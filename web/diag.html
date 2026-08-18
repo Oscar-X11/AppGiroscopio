@@ -64,6 +64,18 @@
              SFMono-Regular,Menlo,monospace; color:var(--text); background:var(--bg);
              border:1px solid var(--line); border-radius:10px; }
   a { color:var(--accent); }
+
+  .touchpad {
+    position:relative; height:170px; border-radius:14px; touch-action:none;
+    border:2px dashed var(--line); background:rgba(255,255,255,.03);
+    display:grid; place-items:center; user-select:none; -webkit-user-select:none;
+  }
+  .touchpad span { font-size:52px; font-weight:800; color:rgba(255,255,255,.20); }
+  .touchpad i {
+    position:absolute; width:52px; height:52px; margin:-26px 0 0 -26px;
+    border-radius:50%; background:rgba(34,211,238,.30);
+    border:2px solid var(--accent); pointer-events:none;
+  }
 </style>
 </head>
 <body>
@@ -118,6 +130,19 @@
   <div class="row"><span>Navegador</span><b id="ua" style="font-size:11px">—</b></div>
 </div>
 
+<div class="card">
+  <h2>Multitactil</h2>
+  <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">
+    Apoya todos los dedos que puedas a la vez dentro del recuadro. Para jugar
+    hacen falta al menos 3 (volante + dos pedales); con 4 o 5 vas sobrado.
+  </p>
+  <div id="touchpad" class="touchpad">
+    <span id="touch-now">0</span>
+  </div>
+  <div class="row"><span>Maximo detectado</span><b id="touch-max">0</b></div>
+  <div class="row"><span>Veredicto</span><b id="touch-verdict">—</b></div>
+</div>
+
 <button class="ghost" id="copy">Copiar todo para mandarlo</button>
 <textarea id="dump" readonly hidden></textarea>
 
@@ -133,6 +158,7 @@ const state = {
   usable: 0, empty: 0, orientUsable: 0,
   rateAllNull: false,
   permission: 'no hace falta',
+  touchMax: 0,
   startedAt: performance.now(),
 };
 
@@ -346,6 +372,52 @@ setInterval(() => {
   verdict();
 }, 100);
 
+// ── Multitactil ────────────────────────────────────────────────────────
+//
+// Cuantos dedos reconoce la pantalla a la vez. Importa mas de lo que parece:
+// con un limite de 2 no se puede girar el volante y pisar los dos pedales, y el
+// sintoma es que "a veces se ignora un boton" sin razon aparente.
+const touchpad = $('touchpad');
+const activos = new Map();
+
+function pintarToques() {
+  for (const el of touchpad.querySelectorAll('i')) el.remove();
+  const rect = touchpad.getBoundingClientRect();
+  for (const punto of activos.values()) {
+    const i = document.createElement('i');
+    i.style.left = `${punto.x - rect.left}px`;
+    i.style.top = `${punto.y - rect.top}px`;
+    touchpad.append(i);
+  }
+  $('touch-now').textContent = String(activos.size);
+  if (activos.size > state.touchMax) {
+    state.touchMax = activos.size;
+    $('touch-max').textContent = String(state.touchMax);
+
+    const v = $('touch-verdict');
+    if (state.touchMax >= 4) { v.innerHTML = '<span class="ok">de sobra</span>'; }
+    else if (state.touchMax === 3) { v.innerHTML = '<span class="ok">suficiente</span>'; }
+    else { v.innerHTML = '<span class="maybe">justo, prueba con mas dedos</span>'; }
+  }
+}
+
+touchpad.addEventListener('pointerdown', (e) => {
+  // La captura es una mejora, no un requisito: si lanza (el dedo ya se
+  // levanto, el navegador cancelo el gesto) no puede impedir que se cuente.
+  try { touchpad.setPointerCapture(e.pointerId); } catch { /* da igual */ }
+  activos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pintarToques();
+  e.preventDefault();
+});
+touchpad.addEventListener('pointermove', (e) => {
+  if (!activos.has(e.pointerId)) return;
+  activos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pintarToques();
+});
+for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  touchpad.addEventListener(tipo, (e) => { activos.delete(e.pointerId); pintarToques(); });
+}
+
 // ── Copiar el reporte ──────────────────────────────────────────────────
 $('copy').onclick = async () => {
   const report = [
@@ -362,6 +434,7 @@ $('copy').onclick = async () => {
     `giroscopio: a=${fmt(state.ra)} b=${fmt(state.rb)} g=${fmt(state.rg)}  (allNull=${state.rateAllNull})`,
     `angulo z: ${unwrapped === null ? '—' : (unwrapped - zero).toFixed(1)}`,
     `vibracion: ${typeof navigator.vibrate === 'function'}`,
+    `dedos a la vez (maximo): ${state.touchMax}`,
     `ua: ${navigator.userAgent}`,
   ].join('\n');
 

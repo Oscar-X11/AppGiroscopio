@@ -41,6 +41,20 @@ HTTP normal. (Si solo vas a usar el volante en pantalla, puedes arrancar con
 Cuando cambies de red y la PC cambie de IP, el certificado se regenera solo y
 vas a tener que aceptar el aviso una vez mas.
 
+## Algun boton no hace nada en el juego
+
+Abre **Ajustes → ¿Que hace cada cosa?** en el celular. Ahi sale cada control con
+lo que manda al juego usando el perfil activo. Si dice *sin asignar en este
+perfil*, el control esta bien pero el perfil no le dio destino: asignalo en
+`https://<ip-de-tu-pc>:8443/config.html` o cambia de perfil.
+
+## Cuantos dedos aguanta la pantalla
+
+En `diag.html` hay una prueba de multitactil. Apoya todos los dedos que puedas a
+la vez: hacen falta al menos **3** para manejar (volante y los dos pedales). Si
+tu pantalla solo reconoce 2, el sintoma es que "a veces se ignora un boton" sin
+razon aparente, y no tiene arreglo por software.
+
 ## El giroscopio no responde
 
 **Abre primero la pagina de diagnostico**, que te dice exactamente cual de todos

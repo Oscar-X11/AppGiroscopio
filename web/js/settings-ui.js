@@ -8,12 +8,14 @@
 import { SETTINGS_SCHEMA } from './settings.js';
 
 export class SettingsPanel {
-  constructor({ settings, connection, root, tabsRoot, controlLabels, onChange }) {
+  constructor({ settings, connection, root, tabsRoot, controlLabels, controlGuide, layout, onChange }) {
     this.settings = settings;
     this.connection = connection;
     this.root = root;
     this.tabsRoot = tabsRoot;
     this.controlLabels = controlLabels ?? {};
+    this.controlGuide = controlGuide ?? {};
+    this.layout = layout;
     this.onChange = onChange;
     this.activeTab = SETTINGS_SCHEMA[0].id;
     this._statsTimer = null;
@@ -22,7 +24,11 @@ export class SettingsPanel {
 
   _renderTabs() {
     this.tabsRoot.textContent = '';
-    const tabs = [...SETTINGS_SCHEMA, { id: 'stats', title: 'Conexion' }];
+    const tabs = [
+      { id: 'guide', title: '¿Que hace cada cosa?' },
+      ...SETTINGS_SCHEMA,
+      { id: 'stats', title: 'Conexion' },
+    ];
     for (const section of tabs) {
       const btn = document.createElement('button');
       btn.className = 'settings-tab' + (section.id === this.activeTab ? ' on' : '');
@@ -47,6 +53,13 @@ export class SettingsPanel {
     }
     if (this.activeTab === 'visibility') {
       this._renderVisibility();
+      const seccion = SETTINGS_SCHEMA.find((x) => x.id === 'visibility');
+      if (seccion?.resets) this.root.append(this._resetButton(seccion));
+      this._renderPresets();
+      return;
+    }
+    if (this.activeTab === 'guide') {
+      this._renderGuide();
       return;
     }
 
@@ -61,6 +74,118 @@ export class SettingsPanel {
 
     if (section.id === 'steering') this.root.append(this._extraSteering());
     if (section.id === 'haptics') this.root.append(this._extraHaptics());
+    if (section.id === 'display') this.root.append(this._backup());
+    if (section.resets) this.root.append(this._resetButton(section));
+  }
+
+  /**
+   * Copia de seguridad de toda la configuracion.
+   *
+   * Afinar los ajustes y la disposicion lleva su rato; perderlo por limpiar los
+   * datos del navegador o por cambiar de celular seria una lastima. Sale como
+   * texto para poder guardarlo donde sea o pasarselo a alguien.
+   */
+  _backup() {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+
+    const titulo = document.createElement('div');
+    titulo.className = 'field-head';
+    const label = document.createElement('span');
+    label.className = 'field-label';
+    label.textContent = 'Copia de seguridad';
+    titulo.append(label);
+    wrap.append(titulo);
+
+    const help = document.createElement('p');
+    help.className = 'field-help';
+    help.textContent =
+      'Guarda ajustes y disposiciones como texto, para restaurarlos despues o ' +
+      'pasarlos a otro celular.';
+    wrap.append(help);
+
+    const area = document.createElement('textarea');
+    area.className = 'backup-area';
+    area.placeholder = 'Aqui aparece la copia, o pega una para restaurar';
+    wrap.append(area);
+
+    const fila = document.createElement('div');
+    fila.className = 'backup-row';
+
+    const exportar = document.createElement('button');
+    exportar.className = 'ghost-btn';
+    exportar.textContent = 'Exportar';
+    exportar.addEventListener('click', async () => {
+      const datos = {
+        version: 1,
+        settings: this.settings.toJSON(),
+        layout: this.layout?.exportState() ?? null,
+      };
+      area.value = JSON.stringify(datos);
+      area.select();
+      try {
+        await navigator.clipboard.writeText(area.value);
+        exportar.textContent = 'Copiado ✓';
+      } catch {
+        exportar.textContent = 'Copia el texto de abajo';
+      }
+      setTimeout(() => { exportar.textContent = 'Exportar'; }, 1800);
+    });
+
+    const importar = document.createElement('button');
+    importar.className = 'ghost-btn';
+    importar.textContent = 'Importar';
+    importar.addEventListener('click', () => {
+      let datos;
+      try {
+        datos = JSON.parse(area.value);
+      } catch {
+        importar.textContent = 'Texto invalido';
+        setTimeout(() => { importar.textContent = 'Importar'; }, 1800);
+        return;
+      }
+      if (datos?.settings) {
+        // Se pasa por el mismo camino que un ajuste normal para que los valores
+        // desconocidos o corruptos se descarten en vez de colarse.
+        for (const [key, value] of Object.entries(datos.settings)) {
+          this.settings.set(key, value);
+        }
+      }
+      if (datos?.layout) this.layout?.importState(datos.layout);
+      this.onChange?.('*');
+      this.render();
+      importar.textContent = 'Importado ✓';
+      setTimeout(() => { importar.textContent = 'Importar'; }, 1800);
+    });
+
+    fila.append(exportar, importar);
+    wrap.append(fila);
+    return wrap;
+  }
+
+  /**
+   * Restablecer solo esta seccion.
+   *
+   * El boton de "Restablecer todo" del pie sigue existiendo, pero rara vez es
+   * lo que uno quiere: normalmente solo se te fue la mano en un apartado y el
+   * resto ya lo tenias como te gusta.
+   */
+  _resetButton(section) {
+    const wrap = document.createElement('div');
+    wrap.className = 'field field-reset';
+
+    const btn = document.createElement('button');
+    btn.className = 'ghost-btn';
+    btn.textContent = `Restablecer ${section.title.toLowerCase()}`;
+    btn.addEventListener('click', () => {
+      this.settings.resetKeys(section.resets);
+      this.render();
+      this.onChange?.('*');
+      btn.textContent = 'Restablecido ✓';
+      setTimeout(() => { btn.textContent = `Restablecer ${section.title.toLowerCase()}`; }, 1400);
+    });
+    wrap.append(btn);
+    return wrap;
   }
 
   _renderField(item) {
@@ -194,6 +319,77 @@ export class SettingsPanel {
    * manianna se agrega un control nuevo, aparece aqui solo. Solo salen los del
    * modo activo, porque ocultar algo que no se ve no significa nada.
    */
+  /**
+   * Disposiciones guardadas con nombre.
+   *
+   * Guarda los dos modos a la vez (volante y mando), porque cambiar de juego
+   * suele implicar cambiar los dos, y llevarlos separados obligaria a acordarse
+   * de cargar dos cosas.
+   */
+  _renderPresets() {
+    if (!this.layout) return;
+
+    const titulo = document.createElement('h3');
+    titulo.className = 'guide-title';
+    titulo.textContent = 'Disposiciones guardadas';
+    this.root.append(titulo);
+
+    const nota = document.createElement('p');
+    nota.className = 'field-help';
+    nota.textContent =
+      'Guarda la colocacion actual con un nombre y recuperala de un toque. ' +
+      'Cada juego pide algo distinto: sirve tener una para carreras y otra ' +
+      'para andar a pie.';
+    this.root.append(nota);
+
+    const nombres = this.layout.listPresets();
+    for (const nombre of nombres) {
+      const fila = document.createElement('div');
+      fila.className = 'preset-row';
+
+      const cargar = document.createElement('button');
+      cargar.className = 'ghost-btn preset-load';
+      cargar.textContent = nombre;
+      cargar.addEventListener('click', () => {
+        this.layout.loadPreset(nombre);
+        this.onChange?.('*');
+        cargar.textContent = `${nombre} ✓`;
+        setTimeout(() => { cargar.textContent = nombre; }, 1200);
+      });
+
+      const borrar = document.createElement('button');
+      borrar.className = 'ghost-btn preset-del';
+      borrar.textContent = '✕';
+      borrar.setAttribute('aria-label', `Borrar ${nombre}`);
+      borrar.addEventListener('click', () => {
+        if (!confirm(`¿Borrar la disposicion "${nombre}"?`)) return;
+        this.layout.deletePreset(nombre);
+        this.render();
+      });
+
+      fila.append(cargar, borrar);
+      this.root.append(fila);
+    }
+
+    if (!nombres.length) {
+      const vacio = document.createElement('p');
+      vacio.className = 'field-help';
+      vacio.textContent = 'Todavia no guardaste ninguna.';
+      this.root.append(vacio);
+    }
+
+    const guardar = document.createElement('button');
+    guardar.className = 'ghost-btn preset-save';
+    guardar.textContent = '+ Guardar la disposicion actual';
+    guardar.addEventListener('click', () => {
+      const nombre = prompt('Nombre de la disposicion', 'Mi disposicion');
+      if (!nombre) return;
+      this.layout.savePreset(nombre);
+      this.render();
+    });
+    this.root.append(guardar);
+  }
+
   _renderVisibility() {
     const nota = document.createElement('p');
     nota.className = 'field-help';
@@ -238,6 +434,93 @@ export class SettingsPanel {
       field.append(head);
       this.root.append(field);
     }
+  }
+
+  /**
+   * Guia de controles: que hace cada cosa y, sobre todo, **a que llega dentro
+   * del juego** con el perfil que este activo.
+   *
+   * Esa segunda parte es la que de verdad hace falta: saber que el boton dice
+   * "FRENO MANO" no sirve de nada si el juego lo tiene asignado a otra cosa.
+   * El mapeo sale del perfil que manda el receptor, asi que siempre coincide
+   * con lo que va a pasar de verdad.
+   */
+  _renderGuide() {
+    const perfil = this.connection.serverInfo?.profile;
+
+    const intro = document.createElement('p');
+    intro.className = 'field-help';
+    intro.innerHTML = perfil
+      ? `Con el perfil <b>${perfil.name}</b>, esto es lo que manda cada control al juego.`
+      : 'Sin conexion con la PC no se puede saber a que llega cada control. ' +
+        'Conecta y vuelve a abrir esta pestania.';
+    this.root.append(intro);
+
+    this.root.append(this._guideBlock('La barra de abajo', [
+      ['⚙', 'Abre y cierra estos ajustes'],
+      ['🎮', 'Cambia entre disposicion de volante y de mando'],
+      ['◎', 'Fija el centro del giroscopio en la posicion actual del celular'],
+      ['✥', 'Editar disposicion: arrastra los controles a donde quieras'],
+      ['⇅', 'Dentro del editor, cambia la barra de arriba a abajo'],
+      ['● 9 ms', 'Retraso de ida y vuelta. Arriba de 25 ms se pone amarillo'],
+    ]));
+
+    const filas = [];
+    for (const el of document.querySelectorAll('.ctl')) {
+      if (getComputedStyle(el).display === 'none') continue;
+      const id = el.dataset.ctl;
+      const info = this.controlGuide?.[id];
+      if (!info) continue;
+      filas.push([this.controlLabels[id] ?? id, this._destino(info, perfil)]);
+    }
+    this.root.append(this._guideBlock('Los controles en pantalla', filas));
+
+    const cola = document.createElement('p');
+    cola.className = 'field-help';
+    cola.innerHTML =
+      '¿Algo sale como <b>sin asignar</b>? Ese control no hace nada con este ' +
+      'perfil. Puedes darle un destino desde la PC, en ' +
+      `<b>${location.host}/config.html</b>, o cambiar de perfil en la barra de abajo.`;
+    this.root.append(cola);
+  }
+
+  /** Traduce las entradas logicas de un control a lo que ve el juego. */
+  _destino(info, perfil) {
+    if (info.note) return info.note;
+    if (!perfil) return info.inputs.join(', ');
+
+    const partes = [];
+    for (const nombre of info.inputs) {
+      const eje = perfil.axes?.[nombre];
+      if (eje?.target) { partes.push(`eje ${eje.target}`); continue; }
+      const boton = perfil.buttons?.[nombre];
+      if (boton) { partes.push(`boton ${boton}`); continue; }
+      partes.push('sin asignar en este perfil');
+    }
+    // Varias entradas que acaban en el mismo sitio se dicen una sola vez.
+    const unicas = [...new Set(partes)];
+    return unicas.length ? unicas.join(' · ') : 'sin asignar en este perfil';
+  }
+
+  _guideBlock(titulo, filas) {
+    const wrap = document.createElement('div');
+    const h = document.createElement('h3');
+    h.className = 'guide-title';
+    h.textContent = titulo;
+    wrap.append(h);
+    for (const [izq, der] of filas) {
+      const row = document.createElement('div');
+      row.className = 'guide-row';
+      const a = document.createElement('span');
+      a.className = 'guide-key';
+      a.textContent = izq;
+      const b = document.createElement('span');
+      b.className = 'guide-val';
+      b.textContent = der;
+      row.append(a, b);
+      wrap.append(row);
+    }
+    return wrap;
   }
 
   _renderStats() {

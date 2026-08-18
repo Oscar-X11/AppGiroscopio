@@ -38,7 +38,12 @@ diferencia: para ellos es un mando normal.
 - Controles de aire para juegos donde el auto se controla en el aire.
 - Seis botones personalizables y disposicion editable: arrastras cada control a donde te quede comodo y le cambias el tamanio.
 - Perfiles por juego, editables desde el navegador (Forza, GTA/RDR2, Roblox, sim wheel y mando generico vienen incluidos).
-- Curvas ajustables: linealidad, zona muerta, offset de centro, salida maxima, suavizado.
+- Curvas ajustables en todo: direccion, pedales y joysticks (linealidad, zona muerta, recorrido util, offset de centro, suavizado).
+- Joysticks con modo flotante, zona muerta circular y redondeo a 8 direcciones.
+- Disposiciones guardadas con nombre, una por juego.
+- Copia de seguridad de toda la configuracion en texto.
+- Guia dentro de la app que dice a que llega cada control con el perfil activo.
+- Aviso a pantalla completa si se cae la conexion, y pagina de diagnostico de sensores y multitactil.
 
 ## Instalacion
 
@@ -167,6 +172,7 @@ python -m receiver --help
   --backend dummy       arranca sin driver de mando (para probar)
   --profile forza       perfil inicial
   --multi               cada celular conectado es un mando distinto
+  --min-press 60        duracion minima de una pulsacion, en ms
   --no-tls              HTTP plano (el celular NO tendra sensores)
   --no-qr               no dibujar el QR
 ```
@@ -180,7 +186,10 @@ receiver/          lado PC (Python)
   profiles.py      perfiles por juego y su aplicacion
   server.py        WebSocket + API + archivos estaticos
   certs.py         certificado HTTPS autofirmado
+  buttons.py       duracion minima de pulsacion (ver el comentario del modulo)
 web/               lado celular (PWA, sin dependencias ni build)
+  diag.html        diagnostico de sensores y multitactil
+  config.html      editor de perfiles
   js/steering.js   los cuatro modos de direccion
   js/sensors.js    lectura y fusion de sensores
   js/curves.js     linealidad, zona muerta, offset, suavizado
@@ -193,8 +202,18 @@ docs/              guias
 ## Pruebas
 
 ```bash
-python tests/test_receiver.py      # o: python -m pytest tests -q
+python tests/test_receiver.py      # lado PC, sin dependencias extra
+
+# interfaz del celular, en un navegador de verdad
+pip install playwright && playwright install chromium
+python -m receiver --backend dummy --no-qr --port 8899 &
+python tests/test_ui.py --url https://127.0.0.1:8899
 ```
+
+`test_ui.py` comprueba en Chromium que la disposicion no se encime en seis
+tamanios de pantalla, que el volante y los sensores den los valores correctos,
+que restablecer una seccion no toque las demas y que el aviso de desconexion
+aparezca y se vaya. Si Playwright no esta instalado se salta sola.
 
 Las pruebas incluyen una que compara `web/js/protocol.js` contra
 `receiver/protocol.py`: si alguien cambia la lista de botones de un lado y no

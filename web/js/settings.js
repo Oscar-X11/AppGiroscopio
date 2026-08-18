@@ -92,8 +92,20 @@ export const DEFAULTS = {
   customButtons: ['Custom 1', 'Custom 2', 'Custom 3', 'Custom 4', 'Custom 5', 'Custom 6'],
 };
 
+/**
+ * Fusiona `override` sobre `base` devolviendo **siempre una copia profunda**.
+ *
+ * Lo de la copia profunda no es un detalle: `{ ...DEFAULTS }` copia solo el
+ * primer nivel, asi que `ajustes.steering` seguiria siendo *el mismo objeto*
+ * que `DEFAULTS.steering`. Cambiar un ajuste escribiria dentro de los valores
+ * de fabrica, y a partir de ahi "restablecer" devolveria justo los valores que
+ * el usuario queria tirar. Es un fallo silencioso y muy dificil de ver.
+ */
 function deepMerge(base, override) {
   const out = Array.isArray(base) ? base.slice() : { ...base };
+  for (const [key, value] of Object.entries(out)) {
+    if (value && typeof value === 'object') out[key] = deepMerge(value, null);
+  }
   if (!override || typeof override !== 'object') return out;
   for (const [key, value] of Object.entries(override)) {
     if (!(key in out)) continue;
@@ -170,6 +182,25 @@ export class Settings {
     this._emit('*', null);
   }
 
+  /**
+   * Devuelve solo unas claves a sus valores de fabrica.
+   *
+   * Es lo que permite decir "el volante quedo raro, devuelvelo como estaba"
+   * sin tirar tambien la disposicion, la sensibilidad de los sticks y todo lo
+   * demas que ya tenias afinado.
+   */
+  resetKeys(keys) {
+    for (const key of keys) {
+      if (!(key in DEFAULTS)) continue;
+      const original = DEFAULTS[key];
+      this[key] = (original && typeof original === 'object')
+        ? deepMerge(original, null)      // copia, para no compartir el objeto
+        : original;
+    }
+    this.save();
+    this._emit('*', null);
+  }
+
   toJSON() {
     const out = {};
     for (const key of Object.keys(DEFAULTS)) out[key] = this[key];
@@ -184,6 +215,7 @@ export class Settings {
 export const SETTINGS_SCHEMA = [
   {
     id: 'steering',
+    resets: ['steering'],
     title: 'Direccion',
     items: [
       { path: 'steering.mode', label: 'Modo', type: 'select', options: [
@@ -240,6 +272,7 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'pedals',
+    resets: ['pedals'],
     title: 'Pedales',
     items: [
       { path: 'pedals.style', label: 'Estilo', type: 'select',
@@ -254,6 +287,7 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'air',
+    resets: ['air'],
     title: 'Controles de aire',
     items: [
       { path: 'air.enabled', label: 'Activar', type: 'toggle',
@@ -264,6 +298,7 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'sticks',
+    resets: ['sticks'],
     title: 'Joysticks',
     items: [
       { path: 'sticks.mode', label: 'Modo', type: 'select', options: [
@@ -285,6 +320,7 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'look',
+    resets: ['look'],
     title: 'Camara',
     items: [
       { path: 'look.sensitivity', label: 'Sensibilidad', type: 'range', min: 0.2, max: 3, step: 0.05 },
@@ -300,6 +336,7 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'haptics',
+    resets: ['haptics'],
     title: 'Vibracion',
     items: [
       { path: 'haptics.enabled', label: 'Activar', type: 'toggle' },
@@ -314,11 +351,13 @@ export const SETTINGS_SCHEMA = [
   },
   {
     id: 'visibility',
+    resets: ['hidden'],
     title: 'Controles',
     items: [],          // se genera sola desde los controles que hay en pantalla
   },
   {
     id: 'display',
+    resets: ['display', 'sendRate'],
     title: 'Pantalla y red',
     items: [
       { path: 'sendRate', label: 'Frecuencia de envio', type: 'range',

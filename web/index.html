@@ -228,6 +228,13 @@
   <button class="gate-button small" id="edit-done">Listo</button>
 </div>
 
+<!-- Aviso de conexion caida. A media partida hay que enterarse al instante:
+     un punto de color en una esquina no basta. -->
+<div id="offline" class="offline" hidden>
+  <b>Se perdio la conexion con la PC</b>
+  <span id="offline-detail">Reintentando…</span>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 
 <script type="module" src="js/main.js"></script>

@@ -569,6 +569,47 @@ input.field-text {
   cursor: pointer;
 }
 
+.guide-title {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 18px 0 8px;
+}
+.guide-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 13px;
+}
+.guide-key { flex: 0 0 42%; }
+.guide-val { flex: 1 1 auto; color: var(--accent); text-align: right; font-size: 12px; }
+
+.preset-row { display: flex; gap: 6px; margin-bottom: 6px; }
+.preset-load { flex: 1 1 auto; text-align: left; }
+.preset-del { flex: 0 0 auto; width: 40px; }
+.preset-save { width: 100%; margin-top: 8px; }
+
+.backup-area {
+  width: 100%;
+  height: 70px;
+  margin-top: 8px;
+  padding: 8px;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--text);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: none;
+}
+.backup-row { display: flex; gap: 6px; margin-top: 8px; }
+.backup-row .ghost-btn { flex: 1 1 0; }
+
+.field-reset { border-bottom: 0; padding-top: 18px; }
+.field-reset .ghost-btn { width: 100%; }
+
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -623,6 +664,27 @@ body.editing .ctl { opacity: 0.92; }
   /* En pantallas chicas el texto sobra: los botones no. */
   .edit-hint { display: none; }
 }
+
+/* ── Aviso de desconexion ─────────────────────────────────────────────── */
+.offline {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  background: rgba(11, 13, 20, 0.86);
+  backdrop-filter: blur(3px);
+  /* Deja pasar los toques: si vuelve la conexion a mitad de una curva, el
+     volante tiene que seguir respondiendo por debajo del aviso. */
+  pointer-events: none;
+}
+.offline[hidden] { display: none; }
+.offline b { font-size: 20px; color: var(--bad); }
+.offline span { font-size: 13px; color: var(--muted); }
 
 /* ── Aviso flotante ───────────────────────────────────────────────────── */
 .toast {
