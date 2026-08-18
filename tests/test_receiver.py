@@ -430,6 +430,37 @@ def test_every_builtin_profile_maps_the_right_stick():
             assert axes["RY"] < 0, f"{profile.id}: el stick derecho no llega"
 
 
+def test_player_slots_are_reused():
+    """El numero de jugador libre mas bajo, reutilizando huecos.
+
+    Si el jugador 1 se desconecta y vuelve, tiene que volver a ser el 1. Con un
+    contador que solo sube, en una tarde de partidas acabarias siendo el
+    jugador 9 estando solo tu.
+    """
+    from receiver.server import Receiver, ReceiverConfig
+    import tempfile as _tempfile
+
+    class SesionFalsa:
+        def __init__(self, player):
+            self.player = player
+
+    with _tempfile.TemporaryDirectory() as tmp:
+        receptor = Receiver(ReceiverConfig.load(Path(tmp)))
+
+        primeros = []
+        for _ in range(3):
+            numero = receptor._assign_player()
+            receptor.sessions.add(SesionFalsa(numero))
+            primeros.append(numero)
+        assert primeros == [1, 2, 3], primeros
+
+        # Se va el jugador 2
+        for sesion in list(receptor.sessions):
+            if sesion.player == 2:
+                receptor.sessions.discard(sesion)
+        assert receptor._assign_player() == 2, "deberia reutilizar el hueco del 2"
+
+
 def _run_all() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

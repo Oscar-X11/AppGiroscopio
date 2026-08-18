@@ -104,6 +104,14 @@ body {
 }
 
 /* ── Indicador de retraso (arriba) y barra de control (abajo) ─────────── */
+.hud-player {
+  margin-left: 6px;
+  font-weight: 700;
+  color: var(--accent);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+.hud-player[hidden] { display: none; }
+
 .hud-top {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 6px);

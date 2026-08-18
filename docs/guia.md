@@ -262,6 +262,23 @@ partida hay que enterarse al instante. El aviso **deja pasar los toques**, asi
 que si la conexion vuelve en mitad de una curva el volante sigue respondiendo por
 debajo. Se va solo al reconectar.
 
+## Varios celulares a la vez
+
+Arranca el receptor con `--multi` (o `start.bat --multi`). Cada celular que se
+conecta recibe **su propio mando virtual**, asi que el juego los ve como
+jugador 1, jugador 2, etc. y se puede jugar a pantalla dividida sin configurar
+nada mas.
+
+Cada celular ve su numero arriba a la izquierda, junto al indicador de retraso:
+**J1**, **J2**… Si alguien se desconecta y vuelve, recupera su mismo numero.
+
+Todos comparten el perfil de juego activo, que es lo normal: en pantalla
+dividida los dos jugadores usan los mismos controles.
+
+Ten en cuenta que cada celular consume su propio ancho de banda de WiFi. Con dos
+o tres no se nota; si empiezas a ver el retraso subir, baja la frecuencia de
+envio en Ajustes → Pantalla y red.
+
 ## Perfiles de juego
 
 Un perfil dice a que eje o boton del mando virtual va cada entrada del celular.

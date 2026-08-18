@@ -419,6 +419,10 @@ class App {
       const msg = event.detail;
       if (msg.type === 'hello') {
         $('hud-pc').textContent = msg.pcName ?? '';
+        // Con varios celulares conectados, saber cual eres es lo primero.
+        const jugador = $('hud-player');
+        jugador.hidden = !msg.multiController;
+        jugador.textContent = `J${msg.player ?? '?'}`;
         this._fillProfiles(msg.profiles, msg.profile?.id);
         if (msg.backend === 'dummy') {
           this.toast('El receptor no tiene driver de mando: los juegos no lo veran');

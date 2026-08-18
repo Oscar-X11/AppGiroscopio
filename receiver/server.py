@@ -99,6 +99,9 @@ class Session:
         self.device_name = "?"
         self.stretcher = ButtonStretcher(min_press)
         self.release_timer = None
+        #: Numero de jugador, empezando en 1. Con varios celulares conectados
+        #: es lo primero que hace falta saber: cual de los mandos eres.
+        self.player = 0
         #: Mascara ya estirada, que es la que de verdad ve el juego.
         self.effective_buttons = 0
 
@@ -173,6 +176,7 @@ class Receiver:
             return ws
 
         session = Session(ws, pad, owns_pad, remote, self.config.min_press_ms / 1000.0)
+        session.player = self._assign_player()
         self.sessions.add(session)
         pad.on_rumble(lambda large, small: self._forward_rumble(session, large, small))
         log.info("celular conectado desde %s (%d en total)", remote, len(self.sessions))
@@ -187,6 +191,7 @@ class Receiver:
             "buttons": protocol.BUTTONS,
             "axes": protocol.AXES,
             "multiController": self.config.multi_controller,
+            "player": session.player,
         })
 
         try:
@@ -320,6 +325,7 @@ class Receiver:
             "multiController": self.config.multi_controller,
             "clients": [
                 {
+                    "player": s.player,
                     "remote": s.remote,
                     "device": s.device_name,
                     "stats": s.stats.to_dict(),
@@ -387,6 +393,18 @@ class Receiver:
                     await session.ws.send_json(payload)
 
     # -- seguridad --------------------------------------------------------
+    def _assign_player(self) -> int:
+        """El numero de jugador libre mas bajo.
+
+        Se reutiliza el hueco del que se fue en vez de seguir contando: si el
+        jugador 1 se desconecta y vuelve, tiene que volver a ser el 1, no el 3.
+        """
+        usados = {s.player for s in self.sessions}
+        numero = 1
+        while numero in usados:
+            numero += 1
+        return numero
+
     def _acquire_pad(self) -> tuple[VirtualPad | None, bool]:
         """Devuelve el mando para una sesion nueva y si es exclusivo de ella."""
         if not self.config.multi_controller:

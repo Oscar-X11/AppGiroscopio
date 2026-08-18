@@ -171,7 +171,7 @@ python -m receiver --help
   --name "Mi PC"        nombre que ve el celular
   --backend dummy       arranca sin driver de mando (para probar)
   --profile forza       perfil inicial
-  --multi               cada celular conectado es un mando distinto
+  --multi               cada celular conectado es un mando distinto (J1, J2...)
   --min-press 60        duracion minima de una pulsacion, en ms
   --no-tls              HTTP plano (el celular NO tendra sensores)
   --no-qr               no dibujar el QR
