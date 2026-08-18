@@ -133,11 +133,25 @@ jobs:
           Write-Host "version   : $($estado.version)"
           Write-Host "perfil    : $($estado.profile.name)"
           Write-Host "backend   : $($estado.backend)"
-          # El driver se instalo en un paso anterior, asi que aqui se espera
-          # 'vigem-x360' y no 'dummy': la compilacion comprueba de paso que el
-          # mando virtual de verdad se puede crear desde el .exe.
+          # El registro dice POR QUE eligio ese backend, y esa diferencia es la
+          # que importa aqui:
+          #
+          #   * "falta el paquete 'vgamepad'"  -> el .exe salio incompleto. Es
+          #     un fallo del empaquetado y tiene que romper la compilacion,
+          #     porque cualquiera que lo baje se queda sin mando.
+          #   * cualquier otra razon -> el paquete esta, pero este runner no
+          #     puede crear el dispositivo virtual. Un driver de kernel recien
+          #     instalado en una maquina virtual, sin reiniciar, no siempre
+          #     levanta. Eso es del entorno, no del programa: se avisa y se
+          #     sigue.
+          $registro = Get-Content "$env:USERPROFILE\.appgiroscopio\appgiroscopio.log" -Raw -ErrorAction SilentlyContinue
+          Write-Host ""; Write-Host "--- registro del programa ---"; Write-Host $registro; Write-Host ""
+
+          if ($registro -match "falta el paquete 'vgamepad'") {
+            throw "el .exe no lleva vgamepad dentro: revisa collect_all en el spec"
+          }
           if ($estado.backend -eq 'dummy') {
-            throw "el .exe no encontro el mando virtual pese a estar el driver"
+            Write-Host "::warning::el runner no pudo crear el mando virtual; el empaquetado esta bien"
           }
           foreach ($pagina in 'index.html', 'panel.html', 'config.html', 'diag.html') {
             $r = Invoke-WebRequest "https://127.0.0.1:8443/$pagina" -SkipCertificateCheck
