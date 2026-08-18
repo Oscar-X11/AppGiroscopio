@@ -83,6 +83,14 @@ $py = Join-Path $Venv 'Scripts\python.exe'
 
 # --no-cache-dir porque la cache de pip da errores de permisos en algunas
 # instalaciones de Windows, y aqui no aporta nada.
+# Aviso antes de que aparezca solo: vgamepad no publica wheel, asi que pip
+# ejecuta su setup.py, y ese setup.py abre el instalador de ViGEmBus si no lo
+# encuentra ya puesto. Sin este mensaje parece que la compilacion se colgo.
+if (-not (Test-Path "$env:SystemRoot\System32\drivers\ViGEmBus.sys")) {
+    Ojo 'Puede aparecer un asistente de instalacion de ViGEmBus: acepta.'
+    Ojo 'Lo abre vgamepad, y es justo el driver que necesita la aplicacion.'
+}
+
 function Instalar($que, $comoSeLlama) {
     & $py -m pip install --quiet --no-cache-dir @que
     if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar $comoSeLlama." }

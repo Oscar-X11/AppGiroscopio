@@ -28,6 +28,7 @@ permissions:
 jobs:
   compilar:
     runs-on: windows-latest
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,45 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Instalar ViGEmBus en silencio (si no, pip se cuelga)
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          # vgamepad no publica wheel, asi que pip tiene que ejecutar su
+          # setup.py. Y ese setup.py, si no encuentra el driver ya instalado,
+          # lanza `msiexec /i` SIN /quiet: abre el asistente grafico y se queda
+          # bloqueado esperando un clic que en un runner no va a llegar nunca.
+          #
+          # La solucion es ponerlo antes en silencio. El MSI se saca del propio
+          # paquete vgamepad para que sea exactamente la version que espera.
+          $tmp = Join-Path $env:RUNNER_TEMP 'vigem'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
+          $meta  = Invoke-RestMethod 'https://pypi.org/pypi/vgamepad/json'
+          $sdist = $meta.urls | Where-Object { $_.packagetype -eq 'sdist' } | Select-Object -First 1
+          Write-Host "bajando $($sdist.filename)"
+          Invoke-WebRequest $sdist.url -OutFile (Join-Path $tmp 'vgamepad.tar.gz')
+          tar -xf (Join-Path $tmp 'vgamepad.tar.gz') -C $tmp
+
+          $msi = Get-ChildItem $tmp -Recurse -Filter 'ViGEmBusSetup_x64.msi' | Select-Object -First 1
+          if (-not $msi) { throw "el paquete vgamepad no trae ViGEmBusSetup_x64.msi" }
+          Write-Host "instalando $($msi.Name)"
+          $p = Start-Process msiexec -Wait -PassThru `
+               -ArgumentList '/i', "`"$($msi.FullName)`"", '/quiet', '/norestart'
+          Write-Host "msiexec termino con codigo $($p.ExitCode)"
+
+          # Esta es justo la comprobacion que hace el setup.py de vgamepad: si
+          # encuentra esto en el registro, no abre el asistente.
+          $reg = reg query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' /s
+          if ($reg -match 'Nefarius Virtual Gamepad Emulation Bus Driver') {
+            Write-Host "driver detectado: pip ya no se va a colgar"
+          } else {
+            throw "el driver no quedo registrado; pip abriria el asistente y el trabajo se colgaria"
+          }
+
       - name: Instalar dependencias
+        shell: pwsh
+        timeout-minutes: 15
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest

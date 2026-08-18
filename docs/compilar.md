@@ -107,5 +107,13 @@ PyInstaller sin firmar. Es un falso positivo por como esta armado el archivo, no
 por lo que hace. Agrega una excepcion para la carpeta `dist\`, o usa el
 instalador que compila GitHub.
 
+**Se queda parado en "dependencias"** — es vgamepad. No publica un paquete ya
+compilado, asi que pip ejecuta su instalador, y ese abre el asistente de
+ViGEmBus en una ventana que puede quedar detras de la consola. Buscala en la
+barra de tareas y acepta. Si ya tenias ViGEmBus instalado esto no pasa.
+
+(En GitHub Actions no hay nadie para aceptar el asistente, por eso el flujo
+instala el driver en silencio antes de llamar a pip.)
+
 **`PyInstaller fallo`** con algo sobre `cryptography` — borra `.venv-build` y
 vuelve a ejecutar `build.ps1`; casi siempre es una instalacion a medias.
