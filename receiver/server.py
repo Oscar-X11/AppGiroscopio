@@ -349,6 +349,9 @@ class Receiver:
 
     async def api_status(self, request: web.Request) -> web.StreamResponse:
         return web.json_response({
+            # Firma para que una segunda copia sepa que quien contesta en este
+            # puerto somos nosotros y no otro programa cualquiera.
+            "app": "AppGiroscopio",
             "pcName": self.config.pc_name,
             "url": self.public_url,
             "urls": self.all_urls,

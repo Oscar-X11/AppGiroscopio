@@ -338,6 +338,18 @@ ejecutable, y ese patron lo comparten algunos programas maliciosos). Agrega una
 excepcion para la carpeta donde lo instalaste, o compilalo tu mismo siguiendo
 [compilar.md](compilar.md).
 
+## "No se pudo escuchar en el puerto 8443"
+
+Ya no deberia salir: si el puerto lo tiene otra copia de AppGiroscopio, la
+segunda no arranca un servidor, solo reabre la ventana de la que ya estaba. Y si
+lo tiene otro programa, se prueban los cuatro puertos siguientes.
+
+Si aun asi sale, es que hay cinco puertos seguidos ocupados. Cambia el puerto en
+`~/.appgiroscopio/config.json` o arranca con `--port 9000`.
+
+Cuando la aplicacion se cambia de puerto sola, la direccion y el QR del panel ya
+salen con el puerto bueno: escanea otra vez desde el celular.
+
 ## Al reinstalar dice que no puede cerrar la aplicacion
 
 > *El programa de instalacion no pudo cerrar de forma automatica todas las

@@ -752,6 +752,118 @@ def test_la_aplicacion_se_cierra_sola_al_cerrarse_la_ventana():
     assert codigo == 0, "el receptor no termino limpio al cerrarse la ventana"
 
 
+def test_abrirlo_dos_veces_no_da_error():
+    """Abrir el programa estando ya abierto: la segunda copia se aparta.
+
+    Antes la segunda intentaba escuchar en el mismo puerto, chocaba con la
+    primera y mostraba un error de Windows ("solo se permite un uso de cada
+    direccion de socket"). Lo que espera cualquiera es que reaparezca la
+    ventana de la que ya estaba.
+    """
+    import asyncio
+    import json
+    import socket
+    from receiver import app
+
+    async def prueba():
+        with tempfile.TemporaryDirectory() as tmp:
+            user_dir = Path(tmp)
+            with socket.socket() as s_:
+                s_.bind(("127.0.0.1", 0))
+                puerto = s_.getsockname()[1]
+            (user_dir / "config.json").write_text(
+                json.dumps({"port": puerto, "backend": "dummy", "discovery": False}),
+                encoding="utf-8")
+
+            ventana = _VentanaFalsa(vive_segundos=1e9)      # no se cierra sola
+            original, gracia = app.abrir_panel, app.GRACIA_VENTANA
+            app.abrir_panel = lambda url, perfil: ventana
+            # Sin bajar la gracia, cerrar la ventana a los pocos segundos de
+            # abrirla se toma por un relevo del navegador y no cierra nada.
+            app.GRACIA_VENTANA = 0.1
+            paneles = []
+            try:
+                primera = asyncio.create_task(app.correr(user_dir))
+                for _ in range(60):                          # esperar a que escuche
+                    await asyncio.sleep(0.25)
+                    if await app.instancia_abierta(puerto):
+                        break
+                else:
+                    raise AssertionError("la primera copia nunca llego a escuchar")
+
+                # La segunda: no debe abrir servidor, solo la ventana.
+                app.abrir_panel = lambda url, perfil: paneles.append(url)
+                codigo = await asyncio.wait_for(app.correr(user_dir), timeout=20)
+
+                assert codigo == 0, "la segunda copia devolvio error"
+                assert paneles and str(puerto) in paneles[0], (
+                    f"no reabrio el panel de la copia existente: {paneles}")
+
+                ventana._muere_en = 0                        # cerrar la ventana
+                assert await asyncio.wait_for(primera, timeout=20) == 0
+            finally:
+                app.abrir_panel, app.GRACIA_VENTANA = original, gracia
+
+    asyncio.run(_con_limite(prueba(), segundos=90))
+
+
+def test_si_el_puerto_esta_ocupado_usa_el_siguiente():
+    """Ocupado por otro programa: se prueba el siguiente en vez de rendirse."""
+    import asyncio
+    import socket
+    from aiohttp import web as aweb
+    from receiver import app
+
+    async def prueba():
+        estorbo = socket.socket()
+        estorbo.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        estorbo.bind(("127.0.0.1", 0))
+        estorbo.listen(1)
+        puerto = estorbo.getsockname()[1]
+
+        runner = aweb.AppRunner(aweb.Application(), access_log=None)
+        await runner.setup()
+        original = app.ESPERA_PUERTO
+        app.ESPERA_PUERTO = 0.5      # sin esto la prueba esperaria 8 segundos
+        try:
+            _, elegido = await app.escuchar(runner, "127.0.0.1", puerto, None)
+            assert elegido != puerto, "se quedo con el puerto ocupado"
+            assert elegido <= puerto + app.PUERTOS_ALTERNATIVOS
+        finally:
+            app.ESPERA_PUERTO = original
+            await runner.cleanup()
+            estorbo.close()
+
+    asyncio.run(_con_limite(prueba(), segundos=60))
+
+
+def test_no_confunde_otro_programa_con_una_copia_nuestra():
+    """Que algo conteste en el puerto no significa que sea AppGiroscopio."""
+    import asyncio
+    import socket
+    from aiohttp import web as aweb
+    from receiver import app
+
+    async def prueba():
+        with socket.socket() as s_:
+            s_.bind(("127.0.0.1", 0))
+            puerto = s_.getsockname()[1]
+
+        ajeno = aweb.Application()
+        ajeno.router.add_get("/api/status", lambda r: aweb.json_response({"app": "OtraCosa"}))
+        runner = aweb.AppRunner(ajeno, access_log=None)
+        await runner.setup()
+        sitio = aweb.TCPSite(runner, "127.0.0.1", puerto)
+        await sitio.start()
+        try:
+            assert not await app.instancia_abierta(puerto), (
+                "tomo otro programa por una copia nuestra")
+        finally:
+            await runner.cleanup()
+
+    asyncio.run(_con_limite(prueba(), segundos=30))
+
+
 def _run_all() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

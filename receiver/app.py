@@ -256,6 +256,74 @@ async def vigilar_ventana(proceso: subprocess.Popen, cerrar) -> None:
     cerrar()
 
 
+#: Cuanto se espera a que el puerto se libere. Cubre el caso de cerrar la
+#: ventana y volver a abrir enseguida: la copia anterior tarda un momento en
+#: soltar el socket.
+ESPERA_PUERTO = 8.0
+
+#: Si el puerto de siempre esta ocupado por otra cosa, cuantos se prueban.
+PUERTOS_ALTERNATIVOS = 4
+
+
+async def instancia_abierta(puerto: int, timeout: float = 1.5) -> bool:
+    """¿Hay ya un AppGiroscopio escuchando en este puerto?
+
+    Que algo conteste no basta: podria ser cualquier otro programa. Se mira la
+    firma que pone `/api/status`.
+    """
+    import aiohttp
+
+    try:
+        conector = aiohttp.TCPConnector(ssl=False)
+        async with aiohttp.ClientSession(connector=conector) as sesion:
+            async with sesion.get(
+                f"https://127.0.0.1:{puerto}/api/status",
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as respuesta:
+                datos = await respuesta.json()
+    except Exception:                                           # noqa: BLE001
+        return False
+    return isinstance(datos, dict) and datos.get("app") == "AppGiroscopio"
+
+
+async def escuchar(runner: web.AppRunner, host: str, puerto: int, contexto) -> tuple:
+    """Levanta el servidor. Devuelve (sitio, puerto) o lanza el ultimo error.
+
+    El puerto puede estar ocupado por tres motivos distintos y no se tratan
+    igual: si es la copia anterior terminando de cerrarse, basta con esperar
+    unos segundos; si es otro programa, se prueba el puerto siguiente antes de
+    darse por vencido. Antes se rendia al primer intento y el usuario solo veia
+    un numero de error de Windows.
+    """
+    limite = time.monotonic() + ESPERA_PUERTO
+    ultimo: OSError | None = None
+    espera = 0.4
+
+    while True:
+        sitio = web.TCPSite(runner, host, puerto, ssl_context=contexto)
+        try:
+            await sitio.start()
+            return sitio, puerto
+        except OSError as exc:
+            ultimo = exc
+            if time.monotonic() >= limite:
+                break
+            log.info("el puerto %d sigue ocupado; reintentando", puerto)
+            await asyncio.sleep(espera)
+            espera = min(espera * 1.5, 2.0)
+
+    for extra in range(1, PUERTOS_ALTERNATIVOS + 1):
+        sitio = web.TCPSite(runner, host, puerto + extra, ssl_context=contexto)
+        try:
+            await sitio.start()
+            log.warning("el puerto %d esta ocupado; se usa el %d", puerto, puerto + extra)
+            return sitio, puerto + extra
+        except OSError as exc:
+            ultimo = exc
+
+    raise ultimo if ultimo else OSError("no se pudo escuchar en ningun puerto")
+
+
 # ── Arranque ────────────────────────────────────────────────────────────
 async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
     config = ReceiverConfig.load(user_dir)
@@ -263,6 +331,18 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
         import socket
         config.pc_name = socket.gethostname() or "Mi PC"
     config.save()
+
+    # Abrir el programa dos veces no deberia dar un error: lo que espera
+    # cualquiera es que reaparezca la ventana de la copia que ya estaba. Se
+    # comprueba antes de tocar nada mas, para no crear un mando virtual ni un
+    # certificado que se van a tirar en dos lineas.
+    if await instancia_abierta(config.port):
+        log.info("ya hay una copia abierta en el puerto %d", config.port)
+        if abrir_ventana:
+            abrir_panel(f"https://127.0.0.1:{config.port}/panel.html", user_dir / "ventana")
+        else:
+            _mensaje(f"AppGiroscopio ya esta abierto en el puerto {config.port}.")
+        return 0
 
     receptor = Receiver(config)
     receptor.start_pad()
@@ -279,13 +359,14 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
     app = receptor.build_app()
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()
-    site = web.TCPSite(runner, config.host, config.port, ssl_context=contexto)
     try:
-        await site.start()
+        _, puerto = await escuchar(runner, config.host, config.port, contexto)
     except OSError as exc:
         _mensaje(
-            f"No se pudo escuchar en el puerto {config.port}.\n\n{exc}\n\n"
-            "Probablemente ya hay otra copia de AppGiroscopio abierta.",
+            f"No se pudo escuchar en el puerto {config.port} ni en los "
+            f"{PUERTOS_ALTERNATIVOS} siguientes.\n\n{exc}\n\n"
+            "Otro programa los esta usando. Cambia el puerto en la "
+            "configuracion, o cierra ese programa.",
             _MB_ICONERROR,
         )
         await runner.cleanup()
@@ -293,8 +374,12 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
         return 1
 
     esquema = "https"
-    receptor.public_url = f"{esquema}://{primary_ip()}:{config.port}/"
-    receptor.all_urls = [f"{esquema}://{h}:{config.port}/" for h in local_ips()]
+    # Puede no ser el que pedimos: `escuchar` se cambia de puerto si el de
+    # siempre esta ocupado. Todo lo que se enseña (el QR, la direccion del
+    # panel) tiene que salir del que de verdad quedo escuchando.
+    config.port = puerto
+    receptor.public_url = f"{esquema}://{primary_ip()}:{puerto}/"
+    receptor.all_urls = [f"{esquema}://{h}:{puerto}/" for h in local_ips()]
 
     salir = asyncio.Event()
     receptor.on_quit = salir.set
@@ -307,7 +392,7 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
     if abrir_ventana:
         # El panel se sirve desde la propia maquina: por localhost, que siempre
         # esta, aunque la PC cambie de red mientras tanto.
-        ventana = abrir_panel(f"{esquema}://127.0.0.1:{config.port}/panel.html",
+        ventana = abrir_panel(f"{esquema}://127.0.0.1:{puerto}/panel.html",
                               user_dir / "ventana")
         if ventana is not None:
             vigilante = asyncio.create_task(vigilar_ventana(ventana, salir.set))
