@@ -559,7 +559,7 @@ def test_arranca_con_la_carpeta_de_usuario_sin_crear():
     """
     from receiver import app
 
-    with _registro_limpio(), tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, _registro_limpio():
         destino = Path(tmp) / "todavia" / "no" / "existe"
         llamadas = []
 
@@ -585,7 +585,7 @@ def test_el_registro_no_impide_arrancar():
     import logging
     from receiver import app
 
-    with _registro_limpio(), tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, _registro_limpio():
         # Un archivo donde deberia ir la carpeta: crearla es imposible.
         estorbo = Path(tmp) / "estorbo"
         estorbo.write_text("no soy una carpeta")
@@ -595,7 +595,13 @@ def test_el_registro_no_impide_arrancar():
 
 @contextlib.contextmanager
 def _registro_limpio():
-    """Finge el modo empaquetado y deja el logger raiz como estaba al salir."""
+    """Finge el modo empaquetado y deja el logger raiz como estaba al salir.
+
+    Cierra los manejadores que se hayan puesto dentro. Es imprescindible, y no
+    por limpieza: en Windows no se puede borrar un archivo que sigue abierto,
+    asi que la carpeta temporal de la prueba tiene que ser el contexto de fuera
+    para que esto corra antes que su borrado.
+    """
     import logging
 
     raiz = logging.getLogger()
