@@ -51,6 +51,14 @@ DefaultDirName={autopf}\{#Nombre}
 DefaultGroupName={#Nombre}
 DisableProgramGroupPage=yes
 LicenseFile={#Raiz}LICENSE
+; Marca que deja el programa mientras corre (ver marcar_instancia en app.py).
+; Sin esto, el instalador solo tiene el Administrador de reinicio de Windows,
+; que cierra programas pidiendoselo a sus ventanas. AppGiroscopio no tiene
+; ventana propia —la ventana es el navegador—, asi que ese mecanismo falla y el
+; usuario acaba delante de "no pudo cerrar de forma automatica todas las
+; aplicaciones", que no dice ni cual ni como. Con la marca, el instalador avisa
+; antes y con un mensaje util.
+AppMutex={#Nombre}Instancia,Global\{#Nombre}Instancia
 UninstallDisplayIcon={app}\{#Ejecutable}
 UninstallDisplayName={#Nombre}
 
@@ -69,6 +77,12 @@ MinVersion=10.0
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+; El mensaje de fabrica dice "cierre todas las instancias", que no sirve de nada
+; cuando el programa no tiene una ventana propia que cerrar.
+es.SetupAppRunningError=AppGiroscopio esta abierto.%n%nCierra la ventana del panel y pulsa Aceptar para continuar.%n%nSi no ves ninguna ventana, abre el Administrador de tareas (Ctrl+Shift+Esc), busca AppGiroscopio en la lista y pulsa Finalizar tarea.
+es.UninstallAppRunningError=AppGiroscopio esta abierto.%n%nCierra la ventana del panel y pulsa Aceptar para desinstalarlo.%n%nSi no ves ninguna ventana, abre el Administrador de tareas (Ctrl+Shift+Esc), busca AppGiroscopio en la lista y pulsa Finalizar tarea.
 
 [Tasks]
 Name: "escritorio"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

@@ -26,6 +26,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 import webbrowser
 from pathlib import Path
 
@@ -40,6 +41,10 @@ log = logging.getLogger(__name__)
 
 DEFAULT_USER_DIR = Path.home() / ".appgiroscopio"
 TITULO = "AppGiroscopio"
+
+#: Marca que deja el programa mientras corre. El instalador la busca (AppMutex
+#: en instalador.iss) para saber que hay una copia abierta.
+MUTEX = "AppGiroscopioInstancia"
 
 #: Donde suelen estar Chrome y Edge. Se busca en este orden.
 NAVEGADORES = [
@@ -72,6 +77,30 @@ def _preguntar(texto: str) -> bool:
         respuesta = ctypes.windll.user32.MessageBoxW(0, texto, TITULO, _MB_YESNO | _MB_ICONWARNING)
         return respuesta == _IDYES
     return input(f"\n[{TITULO}] {texto}\n¿Continuar? [s/N] ").strip().lower().startswith("s")
+
+
+def marcar_instancia() -> None:
+    """Deja una marca visible para el instalador mientras el programa corre.
+
+    Sin esto, el instalador solo puede recurrir al Administrador de reinicio de
+    Windows, que cierra programas pidiendoselo a sus ventanas. Esta aplicacion
+    no tiene ventana propia, asi que ese mecanismo falla y el usuario se queda
+    mirando un error que no explica nada ni le dice que hacer.
+
+    Se ponen las dos marcas a proposito: la de la sesion, que es la que ve el
+    instalador aunque este elevado por UAC (la elevacion no cambia de sesion),
+    y la global, que hace falta si hay varias sesiones abiertas y que un usuario
+    normal no siempre tiene permiso de crear. Que falle la segunda no importa.
+    """
+    if platform.system() != "Windows":
+        return
+    for nombre in (MUTEX, f"Global\\{MUTEX}"):
+        try:
+            # El identificador no se cierra a proposito: la marca vive mientras
+            # viva el proceso, que es justo lo que se quiere decir.
+            ctypes.windll.kernel32.CreateMutexW(None, False, nombre)
+        except Exception as exc:                                    # noqa: BLE001
+            log.debug("no se pudo crear la marca %s: %s", nombre, exc)
 
 
 # ── Driver del mando virtual ────────────────────────────────────────────
@@ -157,12 +186,18 @@ def buscar_navegador(candidatos: list[str] | None = None) -> str | None:
     return None
 
 
-def abrir_panel(url: str, perfil_dir: Path) -> None:
-    """Abre el panel en una ventana de aplicacion, o en el navegador normal."""
+def abrir_panel(url: str, perfil_dir: Path) -> subprocess.Popen | None:
+    """Abre el panel en una ventana de aplicacion, o en el navegador normal.
+
+    Devuelve el proceso del navegador cuando se pudo abrir la ventana propia,
+    para que quien llama pueda enterarse de que la cerraron. Devuelve None si
+    hubo que caer al navegador por defecto, porque entonces la ventana es una
+    pestania mas de la sesion del usuario y cerrarla no significa nada.
+    """
     navegador = buscar_navegador()
     if navegador is None:
         webbrowser.open(url)
-        return
+        return None
 
     orden = [
         navegador,
@@ -179,10 +214,46 @@ def abrir_panel(url: str, perfil_dir: Path) -> None:
         "--ignore-certificate-errors",
     ]
     try:
-        subprocess.Popen(orden, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        return subprocess.Popen(orden, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
     except OSError as exc:
         log.warning("no se pudo abrir la ventana de aplicacion: %s", exc)
         webbrowser.open(url)
+        return None
+
+
+#: Si el navegador se cierra antes de esto, se entiende que cedio el trabajo a
+#: otro proceso suyo y no que el usuario cerro la ventana.
+GRACIA_VENTANA = 10.0
+
+
+async def vigilar_ventana(proceso: subprocess.Popen, cerrar) -> None:
+    """Cierra la aplicacion cuando el usuario cierra la ventana del panel.
+
+    El receptor no tiene ventana propia: la ventana es el navegador. Sin esto,
+    cerrarla con la X dejaba el proceso corriendo para siempre, invisible, sin
+    icono en ninguna parte y sin forma de pararlo que no fuera el Administrador
+    de tareas. Peor todavia: el instalador tampoco podia cerrarlo para
+    actualizar, porque Windows cierra programas pidiendoselo a sus ventanas y
+    este no tenia ninguna.
+
+    Lo de la gracia inicial: un navegador puede arrancar y enseguida pasarle el
+    trabajo a otro proceso suyo, terminando el que lanzamos. Eso no es que el
+    usuario haya cerrado nada, asi que si muere tan pronto se deja de vigilar en
+    vez de cerrar la aplicacion en la cara de quien la acaba de abrir.
+    """
+    arranque = time.monotonic()
+    while proceso.poll() is None:
+        await asyncio.sleep(1.0)
+
+    if time.monotonic() - arranque < GRACIA_VENTANA:
+        log.warning(
+            "el navegador termino en %.1fs; se deja de vigilar la ventana",
+            time.monotonic() - arranque,
+        )
+        return
+
+    log.info("se cerro la ventana del panel: cerrando AppGiroscopio")
+    cerrar()
 
 
 # ── Arranque ────────────────────────────────────────────────────────────
@@ -232,16 +303,21 @@ async def correr(user_dir: Path, abrir_ventana: bool = True) -> int:
     if config.discovery:
         descubrimiento = await start_discovery(config.pc_name, receptor.public_url)
 
+    vigilante = None
     if abrir_ventana:
         # El panel se sirve desde la propia maquina: por localhost, que siempre
         # esta, aunque la PC cambie de red mientras tanto.
-        abrir_panel(f"{esquema}://127.0.0.1:{config.port}/panel.html",
-                    user_dir / "ventana")
+        ventana = abrir_panel(f"{esquema}://127.0.0.1:{config.port}/panel.html",
+                              user_dir / "ventana")
+        if ventana is not None:
+            vigilante = asyncio.create_task(vigilar_ventana(ventana, salir.set))
 
     log.info("AppGiroscopio %s en %s", __version__, receptor.public_url)
     try:
         await salir.wait()
     finally:
+        if vigilante is not None:
+            vigilante.cancel()
         if descubrimiento is not None:
             descubrimiento.close()
         await runner.cleanup()
@@ -289,6 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     _configurar_registro(args.user_dir)
+    marcar_instancia()
     if not args.saltar_driver:
         asegurar_driver()
 

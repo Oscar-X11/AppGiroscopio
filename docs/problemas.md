@@ -338,6 +338,27 @@ ejecutable, y ese patron lo comparten algunos programas maliciosos). Agrega una
 excepcion para la carpeta donde lo instalaste, o compilalo tu mismo siguiendo
 [compilar.md](compilar.md).
 
+## Al reinstalar dice que no puede cerrar la aplicacion
+
+> *El programa de instalacion no pudo cerrar de forma automatica todas las
+> aplicaciones.*
+
+Es que AppGiroscopio sigue abierto. Cierra su ventana y pulsa **Reintentar**.
+
+Si no ves ninguna ventana, la aplicacion quedo corriendo en segundo plano.
+Abre el Administrador de tareas (**Ctrl+Shift+Esc**), busca **AppGiroscopio** en
+la lista y pulsa **Finalizar tarea**. O desde PowerShell:
+
+```powershell
+Stop-Process -Name AppGiroscopio -Force
+```
+
+No elijas *"Ignorar el error y continuar"*: los archivos siguen bloqueados y la
+instalacion quedaria a medias.
+
+Si despues sale *"La Carpeta Ya Existe"*, responde **Si**. Es normal cuando una
+desinstalacion anterior no pudo borrar la carpeta por lo mismo.
+
 ## Desinstalar
 
 *Configuracion → Aplicaciones → Aplicaciones instaladas → AppGiroscopio →

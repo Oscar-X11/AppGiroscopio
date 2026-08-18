@@ -17,6 +17,7 @@ import re
 import struct
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -622,6 +623,133 @@ def _registro_limpio():
         else:
             sys.frozen = congelado
 
+
+
+def test_cerrar_la_ventana_cierra_la_aplicacion():
+    """Cerrar la ventana del panel tiene que cerrar el programa entero.
+
+    Sin esto el proceso seguia vivo, invisible y sin icono en ninguna parte:
+    solo se podia matar desde el Administrador de tareas, y el instalador no
+    podia actualizar porque Windows cierra programas pidiendoselo a sus
+    ventanas y este no tenia ninguna.
+    """
+    import asyncio
+    from receiver import app
+
+    cerrado = []
+    ventana = _VentanaFalsa(vive_segundos=0.3)
+
+    original = app.GRACIA_VENTANA
+    app.GRACIA_VENTANA = 0.1          # sin esto la prueba tardaria 10 segundos
+    try:
+        asyncio.run(_con_limite(app.vigilar_ventana(ventana, lambda: cerrado.append(True))))
+    finally:
+        app.GRACIA_VENTANA = original
+
+    assert cerrado, "cerrar la ventana no cerro la aplicacion"
+
+
+def test_un_navegador_que_cede_el_paso_no_cierra_la_aplicacion():
+    """Un navegador puede arrancar y pasarle el trabajo a otro proceso suyo.
+
+    El que lanzamos termina enseguida, pero el usuario no ha cerrado nada: la
+    ventana esta ahi. Cerrar la aplicacion en ese momento seria cerrarsela en
+    la cara justo despues de abrirla.
+    """
+    import asyncio
+    from receiver import app
+
+    cerrado = []
+    ventana = _VentanaFalsa(vive_segundos=0.1)
+
+    original = app.GRACIA_VENTANA
+    app.GRACIA_VENTANA = 5.0
+    try:
+        asyncio.run(_con_limite(app.vigilar_ventana(ventana, lambda: cerrado.append(True))))
+    finally:
+        app.GRACIA_VENTANA = original
+
+    assert not cerrado, "cerro la aplicacion por un relevo entre procesos del navegador"
+
+
+class _VentanaFalsa:
+    """Un proceso de navegador de mentira que muere cuando toca.
+
+    La cuenta atras empieza en el primer sondeo, no al construirlo. Importa: en
+    la prueba de punta a punta esto se crea antes de arrancar el receptor, que
+    tarda lo suyo en generar el certificado, y con la cuenta empezada al
+    construirlo la ventana ya llevaba rato muerta cuando el vigilante miraba
+    por primera vez. El vigilante lo tomaba por un relevo entre procesos del
+    navegador y la prueba se colgaba, a veces si y a veces no.
+    """
+
+    def __init__(self, vive_segundos: float) -> None:
+        self._vive = vive_segundos
+        self._muere_en: float | None = None
+
+    def poll(self):
+        ahora = time.monotonic()
+        if self._muere_en is None:
+            self._muere_en = ahora + self._vive
+        return None if ahora < self._muere_en else 0
+
+
+async def _con_limite(corrutina, segundos: float = 10.0):
+    import asyncio
+    return await asyncio.wait_for(corrutina, timeout=segundos)
+
+
+def test_el_instalador_busca_la_misma_marca_que_deja_el_programa():
+    """Los dos nombres tienen que coincidir, y viven en archivos distintos.
+
+    Si alguien renombra uno y no el otro, todo compila igual: el instalador
+    simplemente deja de ver la aplicacion abierta y vuelve el error confuso de
+    Windows. Un fallo silencioso que solo aparece al actualizar.
+    """
+    import re
+    from receiver.app import MUTEX
+    from receiver.recursos import raiz
+
+    iss = (raiz() / "build" / "instalador.iss").read_text(encoding="utf-8")
+    linea = re.search(r"^AppMutex=(.+)$", iss, re.M)
+    assert linea, "el instalador no declara AppMutex"
+
+    nombres = [n.strip().replace("{#Nombre}", "AppGiroscopio")
+               for n in linea.group(1).split(",")]
+    assert MUTEX in nombres, f"{MUTEX} no esta entre {nombres}"
+    assert f"Global\\{MUTEX}" in nombres, "falta la marca global"
+
+
+def test_la_aplicacion_se_cierra_sola_al_cerrarse_la_ventana():
+    """De punta a punta: se levanta el receptor de verdad y se cierra la ventana.
+
+    Comprueba el cableado, que es lo que las pruebas de `vigilar_ventana` no
+    ven: que `correr` se entere del proceso del navegador y monte el vigilante.
+    """
+    import asyncio
+    import json
+    import socket
+    from receiver import app
+
+    with tempfile.TemporaryDirectory() as tmp:
+        user_dir = Path(tmp)
+        with socket.socket() as s_:                 # un puerto libre de verdad
+            s_.bind(("127.0.0.1", 0))
+            puerto = s_.getsockname()[1]
+        (user_dir / "config.json").write_text(
+            json.dumps({"port": puerto, "backend": "dummy", "discovery": False}),
+            encoding="utf-8")
+
+        ventana = _VentanaFalsa(vive_segundos=0.5)
+        original_abrir, original_gracia = app.abrir_panel, app.GRACIA_VENTANA
+        app.abrir_panel = lambda url, perfil: ventana
+        app.GRACIA_VENTANA = 0.1
+        try:
+            codigo = asyncio.run(_con_limite(app.correr(user_dir), segundos=30))
+        finally:
+            app.abrir_panel, app.GRACIA_VENTANA = original_abrir, original_gracia
+
+    assert codigo == 0, "el receptor no termino limpio al cerrarse la ventana"
 
 
 def _run_all() -> int:

@@ -19,7 +19,11 @@ significan WiFi con problemas.
 van a ver ningun mando por mas bien que conecte el celular.
 
 Los botones de abajo abren el editor de perfiles y la pagina de diagnostico.
-*Salir* cierra el programa entero, no solo la ventana.
+*Salir* cierra el programa entero.
+
+Cerrar la ventana con la **X** hace lo mismo: la ventana del panel es la ventana
+de la aplicacion, y al cerrarla se cierra el receptor. Si lo que quieres es
+seguir jugando sin el panel delante, **minimizala** en vez de cerrarla.
 
 ## Modos de direccion
 
