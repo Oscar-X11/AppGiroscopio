@@ -13,6 +13,7 @@ on:
   workflow_dispatch:            # boton "Run workflow" en la pestania Actions
   push:
     tags: ['v*']
+    branches: ['**']
   pull_request:
     paths:
       - 'build/**'
