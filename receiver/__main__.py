@@ -133,7 +133,7 @@ async def run(args: argparse.Namespace) -> int:
     if config.discovery:
         discovery = await start_discovery(config.pc_name, url)
 
-    _print_startup(config, receiver, url, show_qr=not args.no_qr, tls=not args.no_tls)
+    _print_startup(config, receiver, receiver.pairing_url, show_qr=not args.no_qr, tls=not args.no_tls)
 
     stop = asyncio.Event()
     try:
@@ -161,6 +161,7 @@ def _print_startup(config: ReceiverConfig, receiver: Receiver, url: str, *, show
     print("  Abre esta direccion en el navegador de tu celular:")
     print(f"      {url}")
     other = [f"{'https' if tls else 'http'}://{h}:{config.port}/" for h in local_ips()[1:]]
+    other = [f"{u}?t={receiver.token}" for u in other]
     if other:
         print("  Otras interfaces: " + ", ".join(other))
     print()

@@ -169,3 +169,11 @@ asyncio.run(main())
 ```
 
 `tools/latency_test.py` es una version completa de esto, con medicion de RTT.
+
+## Acceso
+
+Desde otra maquina hay que presentar el token (`?t=...` en la URL o la cookie
+`appgiro_token`) en `/ws` y `/api/*`. Si se manda `Origin`, debe coincidir con
+`Host`. `/api/quit` solo se acepta desde la propia PC.
+
+Cierres del WebSocket: `4001` sin permiso, `4002` mando ocupado (sin `--multi`).

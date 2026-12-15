@@ -111,6 +111,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
    Es tu propia PC; el aviso sale porque el certificado se lo firma ella misma.
    Sin HTTPS los navegadores **no dan acceso al giroscopio**, por eso hace falta.
 
+   La direccion lleva al final un codigo (`?t=...`): sin el, ningun equipo de
+   la red puede conectar. Si la escribes a mano, incluyelo completo.
+
 4. Toca **Empezar** y acepta el permiso de sensores de movimiento.
 
 5. Abre tu juego. Deberia ver un mando de Xbox 360 conectado.
@@ -121,6 +124,10 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 > **Varios jugadores:** arranca con `--multi` (o marcalo en la configuracion) y
 > cada celular que se conecte pasa a ser un mando distinto: J1, J2, J3... El
 > panel de la PC los lista con su numero.
+
+> **Aviso:** [ViGEmBus](https://github.com/nefarius/ViGEmBus), el driver de
+> Windows que se usa aqui, esta retirado y archivado desde 2023. Puede seguir
+> funcionando, pero ya no recibe actualizaciones.
 
 ## Ajustes que de verdad importan
 

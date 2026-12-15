@@ -460,9 +460,13 @@ class App {
       return;
     }
     box.hidden = false;
-    $('offline-detail').textContent = state === 'connecting'
+    const rechazo = {
+      unauthorized: 'Escanea el codigo QR que muestra la PC',
+      busy: 'Otro celular esta usando el mando',
+    }[this.connection.rejected];
+    $('offline-detail').textContent = rechazo ?? (state === 'connecting'
       ? 'Reconectando…'
-      : 'Revisa que el receptor siga abierto en la PC y que sigas en la misma WiFi';
+      : 'Revisa que el receptor siga abierto en la PC y que sigas en la misma WiFi');
   }
 
   _fillProfiles(profiles, activeId) {

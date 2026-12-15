@@ -47,6 +47,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -55,6 +57,9 @@ from .protocol import AXES, BUTTONS, PadState
 from .recursos import recurso
 
 log = logging.getLogger(__name__)
+
+#: El id es tambien el nombre del archivo: nada de rutas.
+ID_VALIDO = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 BUILTIN_DIR = recurso("receiver", "profiles")
 
@@ -110,8 +115,8 @@ class AxisMap:
         return cls(
             target=target,
             invert=bool(source.get("invert", False)),
-            scale=_clamp(float(source.get("scale", 1.0)), 0.0, 1.0),
-            deadzone=_clamp(float(source.get("deadzone", 0.0)), 0.0, 0.95),
+            scale=_clamp(_number(source, "scale", 1.0, logical), 0.0, 1.0),
+            deadzone=_clamp(_number(source, "deadzone", 0.0, logical), 0.0, 0.95),
             mode=mode,
             negative=negative,
         )
@@ -143,9 +148,13 @@ class Profile:
         pid = str(data.get("id") or (path.stem if path else "")).strip()
         if not pid:
             raise ProfileError("el perfil no tiene 'id'")
+        if not ID_VALIDO.fullmatch(pid):
+            raise ProfileError("id de perfil invalido: usa letras, numeros, '-' o '_'")
 
         axes: dict[str, AxisMap] = {}
         raw_axes = data.get("axes") or {}
+        if not isinstance(raw_axes, dict):
+            raise ProfileError("'axes' debe ser un objeto")
         for logical, spec in raw_axes.items():
             if logical not in AXES:
                 raise ProfileError(
@@ -155,6 +164,8 @@ class Profile:
 
         buttons: dict[str, str | None] = {}
         raw_buttons = data.get("buttons") or {}
+        if not isinstance(raw_buttons, dict):
+            raise ProfileError("'buttons' debe ser un objeto")
         for logical, target in raw_buttons.items():
             if logical not in BUTTONS:
                 raise ProfileError(
@@ -234,6 +245,16 @@ class Profile:
                 pressed[target] = True
         for name, value in pressed.items():
             pad.set_button(name, value)
+
+
+def _number(source: dict, key: str, default: float, logical: str) -> float:
+    try:
+        value = float(source.get(key, default))
+    except (TypeError, ValueError, OverflowError):
+        value = math.nan
+    if not math.isfinite(value):
+        raise ProfileError(f"'{key}' de '{logical}' debe ser un numero")
+    return value
 
 
 def _clamp(value: float, low: float, high: float) -> float:

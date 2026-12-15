@@ -27,6 +27,7 @@ from aiohttp import WSMsgType, web
 
 from . import protocol
 from . import __version__
+from .auth import COOKIE, is_allowed, is_local, load_token, same_origin
 from .buttons import DEFAULT_MIN_PRESS, ButtonStretcher
 from .gamepad import AXIS_NAMES, BUTTON_NAMES, VirtualPad, VirtualPadError, create_pad
 from .netinfo import local_ips, render_qr_svg
@@ -41,6 +42,14 @@ WEB_DIR = recurso("web")
 #: soltamos todos los controles. Sin esto, un celular que se desconecta a fondo
 #: dejaria el acelerador pegado.
 INPUT_TIMEOUT = 0.5
+
+#: Sin --multi hay un solo mando. Una sesion callada este tiempo se da por
+#: muerta y deja pasar a la siguiente (p. ej. el mismo celular que reconecta).
+STALE_SESSION = 2.0
+
+#: Codigos de cierre del WebSocket. `web/js/net.js` los conoce.
+WS_UNAUTHORIZED = 4001
+WS_BUSY = 4002
 
 
 @dataclass
@@ -102,6 +111,10 @@ class Session:
         self.device_name = "?"
         self.stretcher = ButtonStretcher(min_press)
         self.release_timer = None
+        #: Ultima vez que llego un paquete binario (o que se conecto).
+        self.last_seen = time.monotonic()
+        #: True cuando otra sesion le quito el mando: ya no debe tocarlo.
+        self.evicted = False
         #: Numero de jugador, empezando en 1. Con varios celulares conectados
         #: es lo primero que hace falta saber: cual de los mandos eres.
         self.player = 0
@@ -126,6 +139,12 @@ class Receiver:
         self.all_urls: list[str] = []
         #: Callback para cerrar la aplicacion desde el panel.
         self.on_quit = None
+        self.token = load_token(config.user_dir)
+
+    @property
+    def pairing_url(self) -> str:
+        """La direccion con token: la del QR. No se anuncia por la red."""
+        return f"{self.public_url}?t={self.token}" if self.public_url else ""
 
     # -- ciclo de vida ----------------------------------------------------
     def start_pad(self) -> None:
@@ -138,7 +157,7 @@ class Receiver:
             self.pad = None
 
     def build_app(self) -> web.Application:
-        app = web.Application()
+        app = web.Application(middlewares=[self._guard])
         app.router.add_get("/ws", self.ws_handler)
         app.router.add_get("/api/status", self.api_status)
         app.router.add_get("/api/qr", self.api_qr)
@@ -152,6 +171,19 @@ class Receiver:
         app.on_startup.append(self._on_startup)
         app.on_cleanup.append(self._on_cleanup)
         return app
+
+    @web.middleware
+    async def _guard(self, request: web.Request, handler):
+        if request.path.startswith("/api/") and not is_allowed(request, self.token):
+            raise web.HTTPForbidden(text="sin permiso: abre la app escaneando el QR de la PC")
+        response = await handler(request)
+        given = request.query.get("t")
+        if given == self.token and not response.prepared:
+            response.set_cookie(
+                COOKIE, self.token, max_age=365 * 24 * 3600,
+                httponly=True, samesite="Strict", secure=request.secure,
+            )
+        return response
 
     async def _on_startup(self, app: web.Application) -> None:
         self._loop = asyncio.get_running_loop()
@@ -180,6 +212,14 @@ class Receiver:
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
         remote = request.remote or "?"
+        if not is_allowed(request, self.token):
+            log.warning("conexion rechazada desde %s: sin token u origen ajeno", remote)
+            return await self._reject(
+                ws, WS_UNAUTHORIZED, "Escanea el codigo QR de la PC para conectar")
+        if not self.config.multi_controller and not self._evict_stale():
+            return await self._reject(
+                ws, WS_BUSY, "Ya hay otro celular conectado (para varios usa --multi)")
+
         pad, owns_pad = self._acquire_pad()
         if pad is None:
             await ws.send_json({"type": "error", "message": "no hay mando virtual disponible"})
@@ -207,6 +247,8 @@ class Receiver:
 
         try:
             async for msg in ws:
+                if session.evicted:
+                    break
                 if msg.type == WSMsgType.BINARY:
                     self._handle_binary(session, msg.data)
                 elif msg.type == WSMsgType.TEXT:
@@ -214,20 +256,44 @@ class Receiver:
                 elif msg.type == WSMsgType.ERROR:
                     log.warning("error en el WebSocket de %s: %s", remote, ws.exception())
         finally:
-            pad.on_rumble(None)
             if session.release_timer is not None:
                 session.release_timer.cancel()
             self.sessions.discard(session)
-            pad.reset()
+            # A una sesion desalojada el mando ya no le pertenece.
+            if not session.evicted:
+                pad.on_rumble(None)
+                pad.reset()
             if owns_pad:
                 pad.close()
             log.info("celular desconectado de %s (%d en total)", remote, len(self.sessions))
 
         return ws
 
+    async def _reject(self, ws: web.WebSocketResponse, code: int, message: str):
+        await ws.send_json({"type": "error", "message": message})
+        await ws.close(code=code, message=message.encode())
+        return ws
+
+    def _evict_stale(self) -> bool:
+        """True si el mando unico queda libre, sacando sesiones muertas."""
+        now = time.monotonic()
+        if any(now - s.last_seen < STALE_SESSION for s in self.sessions):
+            return False
+        for old in list(self.sessions):
+            old.evicted = True
+            self.sessions.discard(old)
+            if old.release_timer is not None:
+                old.release_timer.cancel()
+                old.release_timer = None
+            old.pad.reset()
+            task = asyncio.ensure_future(old.ws.close(code=WS_BUSY))
+            task.add_done_callback(_swallow)
+        return True
+
     def _handle_binary(self, session: Session, data: bytes) -> None:
-        if not data:
+        if session.evicted or not data:
             return
+        session.last_seen = time.monotonic()
         kind = data[0]
 
         if kind == protocol.MSG_STATE:
@@ -277,7 +343,7 @@ class Receiver:
 
     def _release_stretched(self, session: Session) -> None:
         session.release_timer = None
-        if session.ws.closed:
+        if session.ws.closed or session.evicted:
             return
         self._apply(session, session.state)
 
@@ -285,6 +351,8 @@ class Receiver:
         try:
             msg = json.loads(raw)
         except json.JSONDecodeError:
+            return
+        if not isinstance(msg, dict):
             return
         kind = msg.get("type")
 
@@ -329,7 +397,7 @@ class Receiver:
             self.pad.reset()
 
     async def api_qr(self, request: web.Request) -> web.StreamResponse:
-        svg = render_qr_svg(self.public_url)
+        svg = render_qr_svg(self.pairing_url)
         if svg is None:
             raise web.HTTPNotFound(text="falta el paquete 'qrcode'")
         return web.Response(text=svg, content_type="image/svg+xml",
@@ -340,8 +408,10 @@ class Receiver:
 
         Cuando la app corre como programa de escritorio no hay una consola con
         Ctrl+C a mano, asi que tiene que haber una forma de salir desde la
-        propia interfaz.
+        propia interfaz. Solo se acepta desde la propia PC.
         """
+        if not (is_local(request) and same_origin(request)):
+            raise web.HTTPForbidden(text="solo se puede cerrar desde la PC")
         log.info("cierre pedido desde el panel")
         if self.on_quit is not None:
             self.on_quit()
@@ -353,8 +423,8 @@ class Receiver:
             # puerto somos nosotros y no otro programa cualquiera.
             "app": "AppGiroscopio",
             "pcName": self.config.pc_name,
-            "url": self.public_url,
-            "urls": self.all_urls,
+            "url": self.pairing_url,
+            "urls": [f"{u}?t={self.token}" for u in self.all_urls],
             "version": __version__,
             "port": self.config.port,
             "minPressMs": self.config.min_press_ms,
@@ -393,7 +463,7 @@ class Receiver:
     async def api_save_profile(self, request: web.Request) -> web.StreamResponse:
         try:
             data = await request.json()
-        except json.JSONDecodeError:
+        except ValueError:
             raise web.HTTPBadRequest(text="JSON invalido")
         try:
             profile = self.profiles.save(data)
@@ -407,8 +477,10 @@ class Receiver:
     async def api_select_profile(self, request: web.Request) -> web.StreamResponse:
         try:
             data = await request.json()
-        except json.JSONDecodeError:
+        except ValueError:
             raise web.HTTPBadRequest(text="JSON invalido")
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest(text="se esperaba un objeto JSON")
         profile = self.profiles.get(str(data.get("id")))
         if profile is None:
             raise web.HTTPNotFound(text="perfil no encontrado")

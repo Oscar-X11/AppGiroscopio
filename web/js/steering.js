@@ -152,7 +152,8 @@ export class SteeringEngine {
     }
 
     const predicted = this._fused + rate * this._gyroSign * dt;
-    const alpha = 0.02; // cuanto tira el acelerometro por cuadro
+    // Cuanto tira el acelerometro: 2% por tick a 120 Hz, igual a cualquier sendRate.
+    const alpha = 1 - Math.pow(0.98, dt * 120);
     this._fused = predicted + (accelAngle - predicted) * alpha;
     return this._fused;
   }

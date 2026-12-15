@@ -15,6 +15,10 @@ const MAX_BUFFERED = 512;      // bytes en vuelta antes de empezar a tirar ticks
 const RECONNECT_MIN = 500;
 const RECONNECT_MAX = 5000;
 
+// Codigos de cierre del receptor (ver receiver/server.py).
+const WS_UNAUTHORIZED = 4001;
+const WS_BUSY = 4002;
+
 export class Connection extends EventTarget {
   constructor(url) {
     super();
@@ -22,6 +26,7 @@ export class Connection extends EventTarget {
     this.ws = null;
     this.state = 'idle'; // idle | connecting | open | closed
     this.serverInfo = null;
+    this.rejected = null; // por que nos rechazo el receptor
 
     this.rttMs = 0;
     this.rttMin = Infinity;
@@ -58,7 +63,6 @@ export class Connection extends EventTarget {
     this.ws = ws;
 
     ws.onopen = () => {
-      this._reconnectDelay = RECONNECT_MIN;
       this._setState('open');
       this.rttMin = Infinity;
       this.rttMax = 0;
@@ -73,6 +77,11 @@ export class Connection extends EventTarget {
       if (typeof event.data === 'string') {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
+        if (msg.type === 'hello') {
+          // Solo un saludo confirma que nos aceptaron.
+          this._reconnectDelay = RECONNECT_MIN;
+          this.rejected = null;
+        }
         if (msg.type === 'hello' || msg.type === 'profile') {
           this.serverInfo = msg.type === 'hello' ? msg : { ...this.serverInfo, ...msg };
         }
@@ -91,10 +100,14 @@ export class Connection extends EventTarget {
       this.dispatchEvent(new CustomEvent('neterror'));
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       this.ws = null;
+      if (event.code === WS_UNAUTHORIZED) this.rejected = 'unauthorized';
+      else if (event.code === WS_BUSY) this.rejected = 'busy';
       this._setState('closed');
-      if (!this._closedByUser) this._scheduleReconnect();
+      // Sin token no tiene sentido insistir; ocupado, si: puede liberarse.
+      if (this.rejected === 'busy') this._reconnectDelay = RECONNECT_MAX;
+      if (!this._closedByUser && this.rejected !== 'unauthorized') this._scheduleReconnect();
     };
   }
 

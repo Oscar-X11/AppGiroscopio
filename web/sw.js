@@ -5,7 +5,7 @@
 // encendida siempre se sirve la version mas nueva (importante al desarrollar),
 // y si la PC no responde al menos la app abre y avisa que no hay receptor.
 
-const CACHE = 'appgiroscopio-v1';
+const CACHE = 'appgiroscopio-v2';
 const ASSETS = [
   './',
   'index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   'manifest.webmanifest',
   'icons/icon.svg',
   'js/main.js',
+  'js/buttons.js',
   'js/net.js',
   'js/protocol.js',
   'js/curves.js',
@@ -55,10 +56,17 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
         return response;
       })
-      .catch(() => caches.match(request).then((hit) => hit || caches.match('index.html'))),
+      .catch(async () => {
+        const hit = await caches.match(request, { ignoreSearch: true });
+        if (hit) return hit;
+        // index.html solo sirve de respaldo para paginas, no para un .js o .css.
+        return request.mode === 'navigate' ? caches.match('index.html') : Response.error();
+      }),
   );
 });

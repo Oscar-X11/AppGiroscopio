@@ -81,7 +81,7 @@ jobs:
           python -m pip install -r requirements.txt pytest
 
       - name: Comprobar que el codigo pasa sus pruebas
-        run: python -m pytest tests/test_receiver.py -q
+        run: python -m pytest tests/test_receiver.py tests/test_seguridad.py -q
 
       - name: Instalar Inno Setup si no viene en la imagen
         shell: pwsh

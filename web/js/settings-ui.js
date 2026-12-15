@@ -450,10 +450,14 @@ export class SettingsPanel {
 
     const intro = document.createElement('p');
     intro.className = 'field-help';
-    intro.innerHTML = perfil
-      ? `Con el perfil <b>${perfil.name}</b>, esto es lo que manda cada control al juego.`
-      : 'Sin conexion con la PC no se puede saber a que llega cada control. ' +
+    if (perfil) {
+      const nombre = document.createElement('b');
+      nombre.textContent = perfil.name;
+      intro.append('Con el perfil ', nombre, ', esto es lo que manda cada control al juego.');
+    } else {
+      intro.textContent = 'Sin conexion con la PC no se puede saber a que llega cada control. ' +
         'Conecta y vuelve a abrir esta pestania.';
+    }
     this.root.append(intro);
 
     this.root.append(this._guideBlock('La barra de abajo', [

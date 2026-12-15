@@ -136,6 +136,7 @@ export class Sensors {
     this.gx = g.x;
     this.gy = g.y;
     this.gz = g.z;
+    this.usingOrientationFallback = false;
     this.available = true;
     this._tick();
   }
@@ -143,7 +144,7 @@ export class Sensors {
   _onOrientation(event) {
     // Respaldo para navegadores que no dan accelerationIncludingGravity:
     // se reconstruye el vector de gravedad a partir de beta/gamma.
-    if (this.available) return;
+    if (this.available && !this.usingOrientationFallback) return;
     if (event.beta === null || event.gamma === null) return;
 
     const beta = event.beta * RAD;

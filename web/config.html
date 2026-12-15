@@ -252,7 +252,7 @@ $('duplicate').onclick = () => {
   current = structuredClone(current);
   current.name = name;
   // El id se deriva del nombre porque tambien es el nombre del archivo.
-  current.id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'perfil';
+  current.id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'perfil';
   current.builtin = false;
   $('delete').disabled = false;
   render();
