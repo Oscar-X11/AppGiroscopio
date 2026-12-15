@@ -1,0 +1,43 @@
+{
+  "id": "f1",
+  "name": "F1",
+  "axes": {
+    "steering": {
+      "target": "LX"
+    },
+    "throttle": {
+      "target": "RT",
+      "mode": "trigger"
+    },
+    "brake": {
+      "target": "LT",
+      "mode": "trigger"
+    },
+    "look_x": {
+      "target": "RX"
+    },
+    "look_y": {
+      "target": "RY"
+    },
+    "stick_x": {
+      "target": "LX"
+    },
+    "stick_y": {
+      "target": "LY"
+    }
+  },
+  "buttons": {
+    "shift_up": "B",
+    "shift_down": "X",
+    "custom1": "Y",
+    "custom2": "A",
+    "custom3": "LB",
+    "custom4": "RB",
+    "camera": "RS",
+    "start": "START",
+    "dpad_up": "DPAD_UP",
+    "dpad_down": "DPAD_DOWN",
+    "dpad_left": "DPAD_LEFT",
+    "dpad_right": "DPAD_RIGHT"
+  }
+}

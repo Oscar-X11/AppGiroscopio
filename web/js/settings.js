@@ -34,6 +34,10 @@ export const DEFAULTS = {
     calibrationHud: false,
   },
 
+  //: Offset de centro de los modos por juego. F1 y los simuladores de camion
+  //: necesitan 0: con el 0.24 general el volante del juego se ve chueco.
+  gameOffsets: { truck: 0, f1: 0 },
+
   pedals: {
     style: 'slider',        // slider | button
     cruise: false,          // el pedal se queda donde lo dejaste
@@ -269,6 +273,12 @@ export const SETTINGS_SCHEMA = [
       { path: 'steering.linearity', label: 'Linealidad', type: 'range',
         min: 0, max: 100, step: 1,
         help: '50 = uno a uno. Menos = suave al centro. Mas = sensible al centro.' },
+      { path: 'gameOffsets.f1', label: 'Offset de centro en F1', type: 'range',
+        min: 0, max: 0.4, step: 0.01,
+        help: 'Solo en el perfil F1. Dejalo en 0 si el volante del juego se ve chueco.' },
+      { path: 'gameOffsets.truck', label: 'Offset de centro en Truck Simulator', type: 'range',
+        min: 0, max: 0.4, step: 0.01,
+        help: 'Solo en el perfil Truck Simulator. Dejalo en 0 si el volante del juego se ve chueco.' },
       { path: 'steering.centerOffset', label: 'Offset de centro', type: 'range',
         min: 0, max: 0.6, step: 0.01,
         help: 'Si el auto tarda en reaccionar, subelo. Si salta de golpe, bajalo.' },

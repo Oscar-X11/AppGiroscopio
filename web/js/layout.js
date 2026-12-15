@@ -9,6 +9,7 @@
 
 const STORAGE_KEY = 'appgiroscopio.layout.v1';
 const PRESETS_KEY = 'appgiroscopio.presets.v1';
+const MODOS = ['wheel', 'gamepad', 'truck', 'f1'];
 
 export class LayoutEditor {
   constructor(root, { onToast } = {}) {
@@ -55,7 +56,7 @@ export class LayoutEditor {
    * lugar en los dos modos simplemente no llevan `data-gp`.
    */
   captureDefaults() {
-    this.defaults = { wheel: {}, gamepad: {} };
+    this.defaults = { wheel: {}, gamepad: {}, truck: {}, f1: {} };
     for (const el of this.controls) {
       const key = el.dataset.ctl;
       const base = {
@@ -65,10 +66,10 @@ export class LayoutEditor {
       };
       this.defaults.wheel[key] = base;
 
-      const gamepad = (el.dataset.gp || '').split(',').map((part) => part.trim());
-      this.defaults.gamepad[key] = gamepad.length >= 2
-        ? { x: gamepad[0], y: gamepad[1], scale: gamepad[2] || '1' }
-        : base;
+      for (const [mode, attr] of [['gamepad', 'gp'], ['truck', 'truck'], ['f1', 'f1']]) {
+        const [x, y, scale] = (el.dataset[attr] || '').split(',').map((part) => part.trim());
+        this.defaults[mode][key] = y ? { x, y, scale: scale || '1' } : base;
+      }
     }
   }
 
@@ -155,17 +156,15 @@ export class LayoutEditor {
     return Object.keys(this._readPresets()).sort((a, b) => a.localeCompare(b, 'es'));
   }
 
-  /** Guarda la colocacion actual de **los dos modos** con ese nombre. */
+  /** Guarda la colocacion actual de **todos los modos** con ese nombre. */
   savePreset(name) {
     const limpio = String(name).trim().slice(0, 40);
     if (!limpio) return false;
     const presets = this._readPresets();
     // Se parte de la disposicion de fabrica y encima va lo que el usuario haya
     // movido, para que el preset quede completo aunque solo tocara un control.
-    presets[limpio] = {
-      wheel: { ...(this.defaults?.wheel ?? {}), ...(this.saved.wheel ?? {}) },
-      gamepad: { ...(this.defaults?.gamepad ?? {}), ...(this.saved.gamepad ?? {}) },
-    };
+    presets[limpio] = Object.fromEntries(MODOS.map((m) =>
+      [m, { ...(this.defaults?.[m] ?? {}), ...(this.saved[m] ?? {}) }]));
     this._writePresets(presets);
     return true;
   }
@@ -173,8 +172,7 @@ export class LayoutEditor {
   loadPreset(name) {
     const preset = this._readPresets()[name];
     if (!preset) return false;
-    this.saved.wheel = { ...(preset.wheel ?? {}) };
-    this.saved.gamepad = { ...(preset.gamepad ?? {}) };
+    for (const m of MODOS) this.saved[m] = { ...(preset[m] ?? {}) };
     this._write();
     this.apply();
     return true;

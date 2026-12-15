@@ -26,6 +26,8 @@ export class SteeringEngine {
     this.targetAngle = 0;  // a donde quiere llegar
     this.output = 0;       // -1..1 que se manda al juego
 
+    this.game = null;      // 'truck' | 'f1' cuando hay un modo por juego
+
     this._touching = false;
     this._lastPointerAngle = 0;
     this._lastPointerTime = 0;
@@ -40,7 +42,10 @@ export class SteeringEngine {
   }
 
   get mode() {
-    return this.settings.steering.mode;
+    const mode = this.settings.steering.mode;
+    // Los modos por juego no tienen volante en pantalla: se usa el giroscopio
+    // sin cambiar el ajuste que el usuario tiene guardado.
+    return this.game && mode === MODES.WHEEL ? MODES.GYRO : mode;
   }
 
   get maxAngle() {
@@ -207,7 +212,7 @@ export class SteeringEngine {
     this.output = steeringCurve(normalized, {
       deadzone: dz,
       linearity: s.linearity,
-      centerOffset: s.centerOffset,
+      centerOffset: this.game ? this.settings.gameOffsets[this.game] : s.centerOffset,
       maxOutput: s.maxOutput,
     });
     return this.output;

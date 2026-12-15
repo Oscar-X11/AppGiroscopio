@@ -30,6 +30,9 @@ const $ = (id) => document.getElementById(id);
 //: sepa que seguimos vivos (su watchdog suelta los controles a los 500 ms).
 const KEEPALIVE_MS = 40;
 
+//: Perfiles que traen su propia disposicion en el celular.
+const GAME_LAYOUTS = ['truck', 'f1'];
+
 class App {
   constructor() {
     this.settings = new Settings();
@@ -62,9 +65,7 @@ class App {
   // ── arranque ──────────────────────────────────────────────────────────
   init() {
     this.layout.captureDefaults();
-    this.layout.setMode(this.settings.layout);
-    document.body.classList.toggle('layout-gamepad', this.settings.layout === 'gamepad');
-    document.body.classList.toggle('layout-wheel', this.settings.layout !== 'gamepad');
+    this._showLayout(this.settings.layout);
 
     this._buildControls();
     this._buildHud();
@@ -113,10 +114,11 @@ class App {
       }
     }
     this.sensors.start();
-    this.sensors.calibrate();
 
     if (this.settings.display.fullscreen) await this._enterFullscreen();
     await this._lockOrientation();
+    // El centro se fija con la pantalla ya en horizontal, no antes de girar.
+    setTimeout(() => this.steering.calibrate(), 600);
     await this._acquireWakeLock();
 
     $('gate').hidden = true;
@@ -200,10 +202,18 @@ class App {
     for (const el of document.querySelectorAll('[data-btn]')) {
       const name = el.dataset.btn;
       if (!BUTTONS.includes(name)) continue;
-      this.buttons.set(name, new ButtonControl(el, name, {
+      // Un mismo boton logico puede estar en varias disposiciones.
+      this.buttons.set(el, new ButtonControl(el, name, {
         onPress: (n) => this._onButton(n, true),
         onRelease: (n) => this._onButton(n, false),
       }));
+    }
+
+    for (const el of document.querySelectorAll('[data-action="calibrate"]')) {
+      el.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        if (!this.layout.editing) this._calibrate();
+      });
     }
 
     this._applyAirVisibility();
@@ -252,6 +262,12 @@ class App {
       shift: { inputs: ['shift_up', 'shift_down'] },
       air: { inputs: ['air_up', 'air_down'] },
       custom: { inputs: ['custom1', 'custom2', 'custom3', 'custom4', 'custom5', 'custom6'] },
+      'truck-left': { inputs: ['custom1'] },
+      'truck-right': { inputs: ['custom2'] },
+      'truck-panel': { inputs: ['custom3', 'custom4', 'shift_up', 'shift_down', 'handbrake', 'a', 'horn', 'camera', 'custom5', 'x', 'custom6', 'b'] },
+      'f1-down': { inputs: ['shift_down'] },
+      'f1-up': { inputs: ['shift_up'] },
+      'f1-panel': { inputs: ['custom1', 'custom2', 'custom3', 'custom4', 'camera', 'dpad_up', 'dpad_down', 'dpad_left', 'dpad_right', 'start'] },
       system: { inputs: ['back', 'start', 'guide'] },
     };
   }
@@ -267,6 +283,9 @@ class App {
       car: 'Freno de mano / claxon / camara', shift: 'Paletas de cambio',
       air: 'Controles de aire', custom: 'Botones personalizados',
       system: 'Start / Back / Guide',
+      'truck-left': 'Direccional izquierda', 'truck-right': 'Direccional derecha',
+      'truck-panel': 'Tablero del camion (por filas)',
+      'f1-down': 'Bajar cambio', 'f1-up': 'Subir cambio', 'f1-panel': 'Botones de F1 (por filas)',
     };
   }
 
@@ -298,18 +317,16 @@ class App {
     $('btn-settings').addEventListener('click', () => this._toggleSettings());
     $('settings-close').addEventListener('click', () => this._toggleSettings(false));
 
-    $('btn-calibrate').addEventListener('click', () => {
-      this.steering.calibrate();
-      this.haptics.play('tap');
-      this.toast('Centro fijado en la posicion actual');
-    });
+    $('btn-calibrate').addEventListener('click', () => this._calibrate());
 
     $('btn-layout').addEventListener('click', () => {
-      const next = this.settings.layout === 'gamepad' ? 'wheel' : 'gamepad';
+      // Desde un modo por juego, este boton vuelve a la disposicion normal.
+      const enJuego = GAME_LAYOUTS.includes(this.layout.mode);
+      const next = enJuego ? this.settings.layout
+        : this.settings.layout === 'gamepad' ? 'wheel' : 'gamepad';
       this.settings.set('layout', next);
-      document.body.classList.toggle('layout-gamepad', next === 'gamepad');
-      document.body.classList.toggle('layout-wheel', next !== 'gamepad');
-      this.layout.setMode(next);
+      this.steering.game = null;
+      this._showLayout(next);
       this._releaseAll();
       this.toast(next === 'gamepad' ? 'Modo mando' : 'Modo volante');
     });
@@ -338,6 +355,31 @@ class App {
     });
 
     document.body.classList.toggle('hud-hidden', !this.settings.display.showHud);
+  }
+
+  _calibrate() {
+    this.steering.calibrate();
+    this.haptics.play('tap');
+    this.toast('Centro fijado en la posicion actual');
+  }
+
+  _showLayout(name) {
+    for (const mode of ['wheel', 'gamepad', ...GAME_LAYOUTS]) {
+      document.body.classList.toggle(`layout-${mode}`, mode === name);
+    }
+    this.layout.setMode(name);
+  }
+
+  /** Disposicion que pide el perfil activo (camion, F1 o la normal). */
+  _followProfile(id) {
+    const game = GAME_LAYOUTS.includes(id) ? id : null;
+    if (game === this.steering.game) return;
+    this.steering.game = game;
+    this._releaseAll();
+    this._showLayout(game ?? this.settings.layout);
+    $('mode-select').value = this.steering.mode;
+    this.steering.calibrate();
+    if (game) this.toast('Sosten el celular como volante y toca Centrar', 4000);
   }
 
   _toggleSettings(force) {
@@ -429,11 +471,13 @@ class App {
         jugador.hidden = !msg.multiController;
         jugador.textContent = `J${msg.player ?? '?'}`;
         this._fillProfiles(msg.profiles, msg.profile?.id);
+        this._followProfile(msg.profile?.id);
         if (msg.backend === 'dummy') {
           this.toast('El receptor no tiene driver de mando: los juegos no lo veran');
         }
       } else if (msg.type === 'profile') {
         $('profile-select').value = msg.profile.id;
+        this._followProfile(msg.profile.id);
         // La guia muestra a que llega cada control con el perfil activo, asi
         // que si cambia el perfil hay que repintarla.
         if (!$('settings').hidden) this.panel?.render();

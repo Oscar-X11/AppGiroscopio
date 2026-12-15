@@ -1,0 +1,45 @@
+{
+  "id": "truck",
+  "name": "Truck Simulator (ETS2 / ATS)",
+  "axes": {
+    "steering": {
+      "target": "LX"
+    },
+    "throttle": {
+      "target": "RT",
+      "mode": "trigger"
+    },
+    "brake": {
+      "target": "LT",
+      "mode": "trigger"
+    },
+    "look_x": {
+      "target": "RX"
+    },
+    "look_y": {
+      "target": "RY"
+    },
+    "stick_x": {
+      "target": "LX"
+    },
+    "stick_y": {
+      "target": "LY"
+    }
+  },
+  "buttons": {
+    "custom1": "LB",
+    "custom2": "RB",
+    "custom3": "DPAD_UP",
+    "custom4": "X",
+    "custom5": "DPAD_DOWN",
+    "x": "DPAD_LEFT",
+    "custom6": "DPAD_RIGHT",
+    "handbrake": "A",
+    "shift_up": "Y",
+    "shift_down": "B",
+    "a": "BACK",
+    "b": "START",
+    "horn": "LS",
+    "camera": "RS"
+  }
+}

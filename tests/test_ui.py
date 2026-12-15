@@ -124,6 +124,18 @@ async def correr(base: str, chromium: str | None) -> int:
                     await pg.wait_for_timeout(300)
             await pg.close()
 
+        # ── Modos por juego ──────────────────────────────────────────────
+        print("\nModos por juego")
+        for ancho, alto in PANTALLAS:
+            pg = await abrir(ctx, base, ancho, alto)
+            for juego in ("truck", "f1"):
+                await pg.evaluate("j => appGiroscopio._followProfile(j)", juego)
+                await pg.wait_for_timeout(200)
+                choques = await sin_solapamientos(pg)
+                r.check(f"sin solapamientos {ancho}x{alto} modo {juego}",
+                        not choques, " ".join(choques))
+            await pg.close()
+
         pg = await abrir(ctx, base)
 
         # ── Volante y pedales ────────────────────────────────────────────
