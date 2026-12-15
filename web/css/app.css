@@ -751,10 +751,14 @@ body.layout-truck .ctl-pedal .pedal,
 body.layout-f1 .ctl-pedal .pedal { width: 13vw; }
 
 .game-btn { width: 100%; height: 100%; min-width: 0; padding: 2px; font-size: 12px; font-weight: 700; line-height: 1.2; }
-.game-signal { width: 12.5vw; height: 22vh; font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.game-signal small { font-size: 10px; }
+.only-f1 .game-signal { width: 12.5vw; height: 22vh; font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.only-f1 .game-signal small { font-size: 10px; }
 .game-center { width: 13.5vw; height: 25vh; font-size: 13px; }
-.game-truck { width: 12.5vw; height: 12.5vh; }
+.only-truck .game-signal { width: 9vw; height: 20vh; }
+.game-truck { width: 16vh; height: 16vh; }
+.only-truck .game-signal, .game-truck { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.only-truck .game-btn svg { width: 56%; height: 56%; flex: none; pointer-events: none; }
+.only-truck .game-btn small { font-size: 8.5px; line-height: 1; letter-spacing: 0; white-space: nowrap; }
 .game-f1 { width: 12.7vw; height: 15vh; }
 .only-f1 .game-center { width: 28vw; height: 17vh; }
-body.layout-truck .ctl-look { height: 26vh; width: 30vw; }
+body.layout-truck .ctl-look { height: 30vh; width: 34vw; }
