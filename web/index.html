@@ -46,7 +46,8 @@
 </div>
 
 <!-- ── Barra de control, abajo para no estorbar la zona de juego ────────── -->
-<footer id="hud" class="hud-bottom">
+<footer id="hud" class="hud-bottom collapsed">
+  <button class="hud-btn hud-toggle" id="btn-hud" aria-label="Mostrar menu" aria-expanded="false">☰</button>
   <button class="hud-btn" id="btn-settings" aria-label="Ajustes">⚙</button>
   <span class="hud-pc" id="hud-pc">—</span>
   <select class="hud-select" id="profile-select" aria-label="Perfil de juego"></select>
@@ -98,7 +99,7 @@
   </div>
 
   <!-- Area de camara -->
-  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:36%; --y:57%; --scale:1" data-truck="16%,52%,1">
+  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:36%; --y:63%; --scale:1" data-truck="16%,52%,1" data-f1="16%,84%,1">
     <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
   </div>
 
@@ -153,14 +154,14 @@
   </div>
 
   <!-- Controles del auto -->
-  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:36%; --y:4%; --scale:1">
+  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:36%; --y:11%; --scale:1">
     <button class="btn btn-pill" data-btn="handbrake">FRENO&nbsp;MANO</button>
     <button class="btn btn-pill" data-btn="horn">CLAXON</button>
     <button class="btn btn-pill" data-btn="camera">CAMARA</button>
   </div>
 
   <!-- Cambios -->
-  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:36%; --y:35%; --scale:1">
+  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:36%; --y:42%; --scale:1">
     <button class="btn btn-paddle" data-btn="shift_up">▲<small>SUBIR</small></button>
     <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
   </div>

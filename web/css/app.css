@@ -124,7 +124,7 @@ body {
    sube hasta aqui. */
 .hud-bottom {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 6px);
+  bottom: calc(env(safe-area-inset-bottom) + 4px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -698,7 +698,7 @@ body.editing .ctl { opacity: 0.92; }
 .toast {
   position: fixed;
   left: 50%;
-  top: 58px;
+  top: 8px;
   transform: translateX(-50%);
   z-index: 70;
   padding: 11px 16px;
@@ -743,7 +743,7 @@ body.editing .ctl { opacity: 0.92; }
 body:not(.layout-truck) .only-truck,
 body:not(.layout-f1) .only-f1,
 body.layout-truck .ctl:not(.only-truck):not(.ctl-pedal):not(.ctl-look),
-body.layout-f1 .ctl:not(.only-f1):not(.ctl-pedal) { display: none; }
+body.layout-f1 .ctl:not(.only-f1):not(.ctl-pedal):not(.ctl-look) { display: none; }
 
 body.layout-truck .ctl-pedal,
 body.layout-f1 .ctl-pedal { height: 78vh; }
@@ -798,3 +798,10 @@ body.layout-gamepad .ctl [data-pedal] { width: 9vw; height: 13vh; }
 
 .hud-chip.q-fair { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
 .hud-chip.q-bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.5); }
+
+/* Menu inferior plegable: cerrado solo se ve el boton. */
+.hud-bottom.collapsed { padding: 2px; border-radius: 12px; }
+.hud-bottom.collapsed > :not(.hud-toggle) { display: none; }
+.hud-bottom .hud-toggle { min-width: 44px; height: 28px; }
+.hud-bottom:not(.collapsed) .hud-toggle { height: 34px; }
+body.layout-f1 .ctl-look { width: 54vw; height: 12vh; }

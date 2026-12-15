@@ -125,6 +125,7 @@ async def correr(base: str, chromium: str | None) -> int:
                 r.check(f"sin solapamientos {ancho}x{alto} modo {modo}",
                         not choques, " ".join(choques))
                 if modo == "volante":
+                    await pg.click("#btn-hud")
                     await pg.click("#btn-layout")
                     await pg.wait_for_timeout(300)
             await pg.close()

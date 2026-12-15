@@ -432,6 +432,16 @@ class App {
 
   // ── barra superior ────────────────────────────────────────────────────
   _buildHud() {
+    const plegar = (cerrar) => {
+      $('hud').classList.toggle('collapsed', cerrar);
+      $('btn-hud').setAttribute('aria-expanded', String(!cerrar));
+      $('btn-hud').textContent = cerrar ? '☰' : '✕';
+    };
+    $('btn-hud').addEventListener('click', () => plegar(!$('hud').classList.contains('collapsed')));
+    // Se cierra solo al tocar una accion, para no tapar el juego.
+    for (const id of ['btn-layout', 'btn-calibrate', 'btn-edit', 'btn-settings']) {
+      $(id).addEventListener('click', () => plegar(true));
+    }
     $('btn-settings').addEventListener('click', () => this._toggleSettings());
     $('settings-close').addEventListener('click', () => this._toggleSettings(false));
 

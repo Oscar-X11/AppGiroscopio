@@ -247,7 +247,7 @@ Si ya habias movido controles, la disposicion guardada se respeta: toca ✥ y
 
 ## Modo mando
 
-El boton 🎮 de la barra de arriba cambia entre disposicion de volante y
+El boton 🎮 de la barra de abajo (toca ☰ para desplegarla) cambia entre disposicion de volante y
 disposicion de mando. Cada una guarda sus propias posiciones de controles.
 
 En modo mando tienes dos sticks, D-pad, ABXY, hombros y gatillos. El area de
@@ -261,7 +261,7 @@ horizontal y vertical y una zona muerta contra temblores.
 
 ## Editar la disposicion
 
-Boton **✥** en la barra de arriba.
+Boton **✥** en la barra de abajo (toca ☰ para desplegarla).
 
 1. Arrastra cualquier control a donde te quede comodo.
 2. Toca uno para seleccionarlo y usa la barra de abajo para cambiar su tamanio.

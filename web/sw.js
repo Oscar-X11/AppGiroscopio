@@ -5,7 +5,7 @@
 // encendida siempre se sirve la version mas nueva (importante al desarrollar),
 // y si la PC no responde al menos la app abre y avisa que no hay receptor.
 
-const CACHE = 'appgiroscopio-v6';
+const CACHE = 'appgiroscopio-v7';
 const ASSETS = [
   './',
   'index.html',
