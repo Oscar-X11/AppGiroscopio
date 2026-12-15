@@ -27,8 +27,8 @@
     }
   },
   "buttons": {
-    "custom1": "LB",
-    "custom2": "RB",
+    "custom1": "RB",
+    "custom2": "LB",
     "custom3": "DPAD_UP",
     "custom4": "X",
     "custom5": "DPAD_DOWN",

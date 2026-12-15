@@ -742,7 +742,7 @@ body.editing .ctl { opacity: 0.92; }
 /* ── Modos por juego (camion y F1) ───────────────────────────────────── */
 body:not(.layout-truck) .only-truck,
 body:not(.layout-f1) .only-f1,
-body.layout-truck .ctl:not(.only-truck):not(.ctl-pedal),
+body.layout-truck .ctl:not(.only-truck):not(.ctl-pedal):not(.ctl-look),
 body.layout-f1 .ctl:not(.only-f1):not(.ctl-pedal) { display: none; }
 
 body.layout-truck .ctl-pedal,
@@ -751,9 +751,10 @@ body.layout-truck .ctl-pedal .pedal,
 body.layout-f1 .ctl-pedal .pedal { width: 13vw; }
 
 .game-btn { width: 100%; height: 100%; min-width: 0; padding: 2px; font-size: 12px; font-weight: 700; line-height: 1.2; }
-.game-signal { width: 14vw; height: 23vh; font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.game-signal { width: 12.5vw; height: 22vh; font-size: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .game-signal small { font-size: 10px; }
-.game-center { width: 28vw; height: 17vh; font-size: 14px; }
-.game-grid { display: grid; gap: 6px; width: 67vw; }
-.grid-truck { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, 12.5vh); }
-.grid-f1 { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, 15vh); }
+.game-center { width: 13.5vw; height: 25vh; font-size: 13px; }
+.game-truck { width: 12.5vw; height: 12.5vh; }
+.game-f1 { width: 12.7vw; height: 15vh; }
+.only-f1 .game-center { width: 28vw; height: 17vh; }
+body.layout-truck .ctl-look { height: 26vh; width: 30vw; }

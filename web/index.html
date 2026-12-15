@@ -88,7 +88,7 @@
   </div>
 
   <!-- Area de camara -->
-  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:53%; --scale:1">
+  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:53%; --scale:1" data-truck="16%,58%,1">
     <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
   </div>
 
@@ -195,52 +195,92 @@
     <button class="btn btn-tiny" data-btn="guide">◉</button>
   </div>
 
-  <!-- Modo camion (perfil "truck") -->
-  <div class="ctl only-truck " data-ctl="truck-left" style="--x:16%; --y:61%; --scale:1">
+  <!-- Modo camion (perfil "truck"): cada boton se mueve por separado -->
+  <div class="ctl only-truck" data-ctl="truck-left" style="--x:58%; --y:62%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="custom1">◀<small>IZQUIERDA</small></button>
   </div>
-  <div class="ctl only-truck " data-ctl="truck-right" style="--x:70%; --y:61%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-right" style="--x:71.8%; --y:62%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="custom2">▶<small>DERECHA</small></button>
   </div>
-  <div class="ctl only-truck " data-ctl="truck-center" style="--x:36%; --y:65%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-center" style="--x:16%; --y:16%; --scale:1">
     <button class="btn game-btn game-center" data-action="calibrate">◎ CENTRAR</button>
   </div>
-  <div class="ctl only-truck game-grid grid-truck" data-ctl="truck-panel" style="--x:16.5%; --y:17%; --scale:1">
-    <button class="btn game-btn" data-btn="custom3">Intermitentes</button>
-    <button class="btn game-btn" data-btn="custom4">Freno motor</button>
-    <button class="btn game-btn" data-btn="shift_up">Retardador +</button>
-    <button class="btn game-btn" data-btn="shift_down">Retardador −</button>
-    <button class="btn game-btn" data-btn="handbrake">Freno de mano</button>
-    <button class="btn game-btn" data-btn="a">Crucero</button>
-    <button class="btn game-btn" data-btn="horn">Claxon</button>
-    <button class="btn game-btn" data-btn="camera">Cámara</button>
-    <button class="btn game-btn" data-btn="custom5">Luces</button>
-    <button class="btn game-btn" data-btn="x">Luces altas</button>
-    <button class="btn game-btn" data-btn="custom6">Limpia&shy;brisas</button>
-    <button class="btn game-btn" data-btn="b">Motor</button>
+  <div class="ctl only-truck" data-ctl="truck-luces" style="--x:31.5%; --y:43.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="custom5">Luces</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-altas" style="--x:45%; --y:43.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="x">Luces altas</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-emergencia" style="--x:58.5%; --y:43.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="custom3">Emergencia</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-freno-motor" style="--x:72%; --y:43.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="custom4">Freno motor</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-limpia" style="--x:31.5%; --y:29.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="custom6">Limpia&shy;brisas</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-camara" style="--x:45%; --y:29.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="camera">Cámara</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-ret-menos" style="--x:58.5%; --y:29.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="shift_down">Retardador −</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-ret-mas" style="--x:72%; --y:29.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="shift_up">Retardador +</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-motor" style="--x:31.5%; --y:15.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="b">Motor</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-claxon" style="--x:45%; --y:15.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="horn">Claxon</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-crucero" style="--x:58.5%; --y:15.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="a">Crucero</button>
+  </div>
+  <div class="ctl only-truck" data-ctl="truck-freno-mano" style="--x:72%; --y:15.5%; --scale:1">
+    <button class="btn game-btn game-truck" data-btn="handbrake">Freno de mano</button>
   </div>
 
   <!-- Modo F1 (perfil "f1") -->
-  <div class="ctl only-f1 " data-ctl="f1-down" style="--x:16%; --y:55%; --scale:1">
+  <div class="ctl only-f1" data-ctl="f1-down" style="--x:16%; --y:55%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="shift_down">−<small>BAJAR</small></button>
   </div>
-  <div class="ctl only-f1 " data-ctl="f1-up" style="--x:70%; --y:55%; --scale:1">
+  <div class="ctl only-f1" data-ctl="f1-up" style="--x:70%; --y:55%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="shift_up">+<small>SUBIR</small></button>
   </div>
-  <div class="ctl only-f1 " data-ctl="f1-center" style="--x:36%; --y:65%; --scale:1">
+  <div class="ctl only-f1" data-ctl="f1-center" style="--x:36%; --y:65%; --scale:1">
     <button class="btn game-btn game-center" data-action="calibrate">◎ CENTRAR</button>
   </div>
-  <div class="ctl only-f1 game-grid grid-f1" data-ctl="f1-panel" style="--x:16.5%; --y:18%; --scale:1">
-    <button class="btn game-btn" data-btn="custom1">DRS</button>
-    <button class="btn game-btn" data-btn="custom2">ERS</button>
-    <button class="btn game-btn" data-btn="custom3">Boxes</button>
-    <button class="btn game-btn" data-btn="custom4">MFD</button>
-    <button class="btn game-btn" data-btn="camera">Cámara</button>
-    <button class="btn game-btn" data-btn="dpad_up">▲</button>
-    <button class="btn game-btn" data-btn="dpad_down">▼</button>
-    <button class="btn game-btn" data-btn="dpad_left">◀</button>
-    <button class="btn game-btn" data-btn="dpad_right">▶</button>
-    <button class="btn game-btn" data-btn="start">Pausa</button>
+  <div class="ctl only-f1" data-ctl="f1-drs" style="--x:16.5%; --y:36%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="custom1">DRS</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-ers" style="--x:30%; --y:36%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="custom2">ERS</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-boxes" style="--x:43.5%; --y:36%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="custom3">Boxes</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-mfd" style="--x:57%; --y:36%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="custom4">MFD</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-camara" style="--x:70.5%; --y:36%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="camera">Cámara</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-arriba" style="--x:16.5%; --y:18%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="dpad_up">▲</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-abajo" style="--x:30%; --y:18%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="dpad_down">▼</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-izq" style="--x:43.5%; --y:18%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="dpad_left">◀</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-der" style="--x:57%; --y:18%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="dpad_right">▶</button>
+  </div>
+  <div class="ctl only-f1" data-ctl="f1-pausa" style="--x:70.5%; --y:18%; --scale:1">
+    <button class="btn game-btn game-f1" data-btn="start">Pausa</button>
   </div>
 
 </main>
