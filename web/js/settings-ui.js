@@ -8,7 +8,7 @@
 import { SETTINGS_SCHEMA } from './settings.js';
 
 export class SettingsPanel {
-  constructor({ settings, connection, root, tabsRoot, controlLabels, controlGuide, layout, onChange }) {
+  constructor({ settings, connection, root, tabsRoot, controlLabels, controlGuide, layout, onChange, onWizard }) {
     this.settings = settings;
     this.connection = connection;
     this.root = root;
@@ -17,6 +17,7 @@ export class SettingsPanel {
     this.controlGuide = controlGuide ?? {};
     this.layout = layout;
     this.onChange = onChange;
+    this.onWizard = onWizard;
     this.activeTab = SETTINGS_SCHEMA[0].id;
     this._statsTimer = null;
     this._renderTabs();
@@ -66,6 +67,7 @@ export class SettingsPanel {
     const section = SETTINGS_SCHEMA.find((s) => s.id === this.activeTab);
     if (!section) return;
     if (section.id === 'sticks') this.root.append(this._extraSticks());
+    if (section.id === 'steering') this.root.append(this._wizardField());
 
     for (const item of section.items) {
       if (item.showIf && !item.showIf(this.settings)) continue;
@@ -284,6 +286,23 @@ export class SettingsPanel {
       'pon el offset en 0 y gira muy despacio. El valor en el que el auto ' +
       'empieza a moverse dentro del juego es el offset que necesitas.';
     wrap.append(help);
+    return wrap;
+  }
+
+  _wizardField() {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-btn wizard-open';
+    button.textContent = 'Asistente de calibracion del centro';
+    button.style.width = '100%';
+    button.addEventListener('click', () => this.onWizard?.());
+    const help = document.createElement('p');
+    help.className = 'field-help';
+    help.textContent = 'Mide solo el offset de centro del juego que tienes abierto. ' +
+      'En modo camion o F1 se guarda para ese juego.';
+    wrap.append(button, help);
     return wrap;
   }
 

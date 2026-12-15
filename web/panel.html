@@ -85,10 +85,34 @@
   .dato span { font-size:10px; color:var(--muted); letter-spacing:.5px; text-transform:uppercase; }
   .dato b.malo { color:var(--bad); }
 
+  select { font:inherit; padding:8px 10px; border-radius:9px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+  .red { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:12px; color:var(--muted); }
+  .red[hidden] { display:none; }
+  .juego { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .juego p { flex:1 1 220px; margin:0; }
+  .juego label { display:flex; gap:7px; align-items:center; }
+
+  .mando + .mando { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
+  .mando-cab { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
+  .mando-cab small { margin-left:auto; color:var(--muted); }
+  .vista { display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:18px; align-items:center; }
+  .vista svg { width:100%; height:auto; display:block; }
+  .vista svg .cuerpo { fill:rgba(255,255,255,.04); stroke:var(--line); }
+  .vista svg [data-b] { fill:rgba(255,255,255,.10); stroke:var(--line); }
+  .vista svg [data-b].on { fill:var(--accent); }
+  .vista svg .punto { fill:var(--accent); }
+  .vista svg text { fill:var(--muted); font:10px system-ui; text-anchor:middle; pointer-events:none; }
+  .barra { display:grid; grid-template-columns:70px 1fr; gap:8px; align-items:center; margin:8px 0; font-size:12px; color:var(--muted); }
+  .barra div { position:relative; height:10px; border-radius:5px; background:rgba(255,255,255,.07); overflow:hidden; }
+  .barra i { position:absolute; top:0; bottom:0; left:0; width:0; background:var(--accent); }
+  .barra.gas i { background:var(--good); }
+  .barra.freno i { background:var(--bad); }
+  @media (max-width:640px) { .vista { grid-template-columns:1fr; } }
+
   .pie { display:flex; gap:8px; align-items:center; margin-top:18px; }
   .pie .hueco { flex:1 1 auto; }
   .aviso {
-    margin-top:12px; padding:11px 13px; border-radius:10px; font-size:13px;
+    margin:12px 0 14px; padding:11px 13px; border-radius:10px; font-size:13px;
     border:1px solid rgba(251,191,36,.4); background:rgba(251,191,36,.10); color:var(--warn);
   }
   .aviso[hidden] { display:none; }
@@ -109,7 +133,8 @@
 
   <div class="aviso" id="aviso-driver" hidden></div>
 
-  <div class="card">
+<div id="bloques">
+  <div class="card" id="tarjeta-qr">
     <h2>Conecta tu celular</h2>
     <div class="conectar">
       <div class="qr" id="qr"></div>
@@ -125,6 +150,11 @@
           <code id="url">—</code>
           <button id="copiar">Copiar</button>
         </div>
+        <div class="red" id="red" hidden>
+          <label for="red-sel">Red:</label>
+          <select id="red-sel"></select>
+          <span>Con cable USB: activa "anclaje USB" en el celular y vuelve a abrir esta app.</span>
+        </div>
       </div>
     </div>
   </div>
@@ -132,6 +162,17 @@
   <div class="card">
     <h2>Celulares conectados</h2>
     <div id="clientes"><div class="vacio">Ninguno todavia. Escanea el codigo con tu celular.</div></div>
+  </div>
+
+</div>
+
+  <div class="card">
+    <h2>Perfil automatico</h2>
+    <div class="juego">
+      <label><input type="checkbox" id="auto"> Cargar el perfil del juego abierto</label>
+      <p id="juego-txt"></p>
+      <button id="asociar" hidden></button>
+    </div>
   </div>
 
   <div class="card">
@@ -152,6 +193,8 @@
 const $ = (id) => document.getElementById(id);
 let ultimaUrl = '';
 let refresco = null;
+let conectados = 0;
+let cerrado = false;
 
 async function refrescar() {
   if (!$('estado')) return;      // la pagina ya se reemplazo (al salir)
@@ -168,14 +211,8 @@ async function refrescar() {
   $('estado-txt').textContent = 'Receptor activo';
   $('version').textContent = `v${s.version} · ${s.pcName}`;
 
-  if (s.url && s.url !== ultimaUrl) {
-    ultimaUrl = s.url;
-    $('url').textContent = s.url;
-    // El QR se pide al receptor porque es quien sabe la direccion buena de
-    // entre todas las interfaces de red que pueda tener la PC.
-    try { $('qr').innerHTML = await (await fetch('api/qr')).text(); }
-    catch { $('qr').textContent = 'sin QR'; }
-  }
+  await pintarDireccion(s);
+  pintarJuego(s);
 
   // Sin driver los juegos no ven nada: es lo primero que hay que decir.
   const aviso = $('aviso-driver');
@@ -190,37 +227,150 @@ async function refrescar() {
     aviso.hidden = true;
   }
 
-  pintarClientes(s.clients);
+  pintarClientes(s.clients, s.profile);
+  // Con un celular ya conectado el QR estorba: pasa debajo de la vista en vivo.
+  const qr = $('tarjeta-qr');
+  const bloques = $('bloques');
+  const abajo = s.clients.length > 0;
+  if ((bloques.lastElementChild === qr) !== abajo) {
+    if (abajo) bloques.append(qr);
+    else bloques.prepend(qr);
+  }
+  conectados = s.clients.length;
   pintarDatos(s);
 }
 
-function pintarClientes(clientes) {
+const redDe = (url) => url.split('://')[1].split(':')[0];
+
+async function pintarDireccion(s) {
+  const urls = (s.urls || []).filter((u) => redDe(u) !== '127.0.0.1');
+  const sel = $('red-sel');
+  const firma = urls.join(' ');
+  if (sel.dataset.firma !== firma) {
+    sel.dataset.firma = firma;
+    sel.textContent = '';
+    for (const u of urls) sel.add(new Option(redDe(u), u));
+    $('red').hidden = urls.length < 2;
+  }
+  const url = (urls.length > 1 && sel.value) || s.url;
+  if (!url || url === ultimaUrl) return;
+  ultimaUrl = url;
+  $('url').textContent = url;
+  // El QR se pide al receptor porque es quien sabe la direccion buena de
+  // entre todas las interfaces de red que pueda tener la PC.
+  try {
+    const r = await fetch(`api/qr?host=${encodeURIComponent(url === s.url ? '' : redDe(url))}`);
+    if (!r.ok) throw new Error('sin QR');
+    $('qr').innerHTML = await r.text();
+  } catch { $('qr').textContent = 'sin QR'; }
+}
+
+function pintarJuego(s) {
+  $('auto').checked = s.autoProfile;
+  const boton = $('asociar');
+  boton.hidden = true;
+  let texto = 'Abre tu juego y aqui aparecera su nombre.';
+  if (s.backend && s.game) {
+    texto = `Ultimo programa visto: ${s.game}`;
+    if (s.gameProfile !== s.profile.id) {
+      boton.hidden = false;
+      boton.textContent = `Usar "${s.profile.name}" para este juego`;
+      boton.onclick = () => enviarJuego({ exe: s.game, profile: s.profile.id });
+    }
+  }
+  $('juego-txt').textContent = texto;
+}
+
+const enviarJuego = (body) => fetch('api/games', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+function nombreDe(agente) {
+  if (/iPad/.test(agente)) return 'iPad';
+  if (/iPhone/.test(agente)) return 'iPhone';
+  if (/Android/.test(agente)) return 'Android';
+  return 'Celular';
+}
+
+const DIBUJO = `
+<svg viewBox="0 0 300 170" aria-hidden="true">
+  <path class="cuerpo" d="M70 28H230C275 28 296 120 278 150C262 170 232 135 210 118H90C68 135 38 170 22 150C4 120 25 28 70 28Z"/>
+  <rect data-b="LB" x="52" y="12" width="46" height="11" rx="5"/><rect data-b="RB" x="202" y="12" width="46" height="11" rx="5"/>
+  <circle class="cuerpo" cx="75" cy="62" r="19"/><circle class="punto" data-s="stick" cx="75" cy="62" r="8"/>
+  <circle class="cuerpo" cx="185" cy="96" r="19"/><circle class="punto" data-s="look" cx="185" cy="96" r="8"/>
+  <rect data-b="DPAD_UP" x="108" y="80" width="12" height="13"/><rect data-b="DPAD_DOWN" x="108" y="105" width="12" height="13"/>
+  <rect data-b="DPAD_LEFT" x="94" y="93" width="14" height="12"/><rect data-b="DPAD_RIGHT" x="120" y="93" width="14" height="12"/>
+  <circle data-b="Y" cx="225" cy="46" r="9"/><circle data-b="A" cx="225" cy="78" r="9"/>
+  <circle data-b="X" cx="209" cy="62" r="9"/><circle data-b="B" cx="241" cy="62" r="9"/>
+  <circle data-b="BACK" cx="128" cy="55" r="6"/><circle data-b="GUIDE" cx="150" cy="47" r="8"/><circle data-b="START" cx="172" cy="55" r="6"/>
+  <text x="225" y="49">Y</text><text x="225" y="81">A</text><text x="209" y="65">X</text><text x="241" y="65">B</text>
+  <text x="75" y="10">LB</text><text x="225" y="10">RB</text>
+</svg>`;
+
+const vistas = new Map();   // jugador -> elementos de su tarjeta
+
+function crearVista() {
+  const caja = document.createElement('div');
+  caja.className = 'mando';
+  caja.innerHTML =
+    '<div class="mando-cab"><span class="jugador"></span><b></b><small></small></div>' +
+    `<div class="vista">${DIBUJO}<div>` +
+    ['dir', 'gas', 'freno'].map((k) =>
+      `<div class="barra ${k}"><span>${{ dir: 'Volante', gas: 'Gas', freno: 'Freno' }[k]}</span><div><i></i></div></div>`).join('') +
+    '</div></div>';
+  return caja;
+}
+
+/** Traduce las entradas del celular a las salidas del mando, segun el perfil. */
+function salidas(c, perfil) {
+  const activas = new Set();
+  for (const nombre of c.buttons) {
+    const destino = perfil?.buttons?.[nombre];
+    if (destino) activas.add(destino);
+  }
+  return activas;
+}
+
+function pintarClientes(clientes, perfil) {
   const caja = $('clientes');
   if (!clientes.length) {
+    vistas.clear();
     caja.innerHTML = '<div class="vacio">Ninguno todavia. Escanea el codigo con tu celular.</div>';
     return;
   }
-  const tabla = document.createElement('table');
-  tabla.innerHTML =
-    '<thead><tr><th>Jugador</th><th>Direccion IP</th><th>Direccion</th>' +
-    '<th>Gas / Freno</th><th>Paquetes</th><th>Perdidos</th></tr></thead>';
-  const cuerpo = document.createElement('tbody');
-  for (const c of clientes.sort((a, b) => a.player - b.player)) {
-    const tr = document.createElement('tr');
-    const celdas = [
-      `<span class="jugador">J${c.player}</span>`,
-      c.remote,
-      c.steering.toFixed(2),
-      `${c.throttle.toFixed(2)} / ${c.brake.toFixed(2)}`,
-      `${c.stats.rate}/s`,
-      String(c.stats.dropped),
-    ];
-    tr.innerHTML = celdas.map((v) => `<td>${v}</td>`).join('');
-    cuerpo.append(tr);
+  if (!vistas.size) caja.textContent = '';
+  for (const [jugador, vista] of vistas) {
+    if (!clientes.some((c) => c.player === jugador)) { vista.remove(); vistas.delete(jugador); }
   }
-  tabla.append(cuerpo);
-  caja.textContent = '';
-  caja.append(tabla);
+  for (const c of clientes.sort((a, b) => a.player - b.player)) {
+    let v = vistas.get(c.player);
+    if (!v) {
+      v = crearVista();
+      vistas.set(c.player, v);
+      caja.append(v);
+    }
+    v.querySelector('.jugador').textContent = `J${c.player}`;
+    v.querySelector('b').textContent = nombreDe(c.device);
+    v.querySelector('small').textContent =
+      `${c.stats.rate} paquetes/s · ${c.stats.dropped} perdidos`;
+    v.querySelector('small').title = c.remote;
+
+    const activas = salidas(c, perfil);
+    for (const el of v.querySelectorAll('[data-b]')) el.classList.toggle('on', activas.has(el.dataset.b));
+    for (const el of v.querySelectorAll('[data-s]')) {
+      const [x, y] = c[el.dataset.s];
+      const [cx, cy] = el.dataset.s === 'stick' ? [75, 62] : [185, 96];
+      el.setAttribute('cx', cx + x * 11);
+      el.setAttribute('cy', cy - y * 11);
+    }
+    const dir = v.querySelector('.dir i');
+    dir.style.left = `${c.steering >= 0 ? 50 : 50 + c.steering * 50}%`;
+    dir.style.width = `${Math.abs(c.steering) * 50}%`;
+    v.querySelector('.gas i').style.width = `${c.throttle * 100}%`;
+    v.querySelector('.freno i').style.width = `${c.brake * 100}%`;
+  }
 }
 
 function pintarDatos(s) {
@@ -261,8 +411,8 @@ $('salir').onclick = async () => {
   if (!confirm('¿Cerrar AppGiroscopio? Los celulares conectados perderan el control.')) return;
   // Parar el refresco antes de vaciar la pagina: si no, el siguiente ciclo
   // busca elementos que ya no existen y revienta en consola.
-  clearInterval(refresco);
-  refresco = null;
+  cerrado = true;
+  clearTimeout(refresco);
   try { await fetch('api/quit', { method: 'POST' }); } catch { /* ya se cerro */ }
   document.body.innerHTML =
     '<div class="wrap" style="text-align:center;padding-top:80px">' +
@@ -270,8 +420,14 @@ $('salir').onclick = async () => {
   setTimeout(() => window.close(), 900);
 };
 
-refrescar();
-refresco = setInterval(refrescar, 700);
+$('auto').onchange = () => enviarJuego({ auto: $('auto').checked });
+
+// Con un celular conectado se refresca deprisa para que la vista se vea viva.
+async function ciclo() {
+  await refrescar();
+  if (!cerrado) refresco = setTimeout(ciclo, conectados ? 120 : 700);
+}
+ciclo();
 </script>
 </body>
 </html>

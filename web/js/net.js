@@ -194,3 +194,13 @@ export function defaultWebSocketUrl() {
   const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${scheme}//${location.host}/ws`;
 }
+
+/**
+ * Calidad del enlace a partir del retraso, su variacion y la fraccion de
+ * paquetes que hubo que descartar por congestion.
+ */
+export function linkQuality({ rtt, jitter, skipRatio }) {
+  if (rtt > 50 || jitter > 18 || skipRatio > 0.1) return 'bad';
+  if (rtt > 22 || jitter > 7 || skipRatio > 0.02) return 'fair';
+  return 'good';
+}

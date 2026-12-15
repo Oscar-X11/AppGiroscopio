@@ -156,3 +156,56 @@ def test_con_multi_entran_dos():
         await a.close()
         await b.close()
     con_receptor(prueba, multi_controller=True)
+
+
+# ── Perfil automatico ────────────────────────────────────────────────────
+def test_el_juego_abierto_carga_su_perfil_y_respeta_el_cambio_manual():
+    async def prueba(r, c, base):
+        visto = ["eurotrucks2.exe"]
+        r.detect_game = lambda: visto[0]
+        await r.check_game()
+        assert r.profile.id == "truck"
+        r._set_profile(r.profiles.get("gta"))       # cambio a mano
+        await r.check_game()
+        assert r.profile.id == "gta"
+        visto[0] = "chrome.exe"                     # alt-tab: no cuenta
+        await r.check_game()
+        visto[0] = "f1_24.exe"
+        await r.check_game()
+        assert r.profile.id == "f1" and r.seen_exe == "f1_24.exe"
+
+    con_receptor(prueba)
+
+
+def test_asociar_un_juego_nuevo_y_apagar_el_automatico():
+    async def prueba(r, c, base):
+        async with c.post(f"{base}/api/games", json={"exe": "MiJuego.exe", "profile": "f1"}) as resp:
+            assert resp.status == 200
+        r.detect_game = lambda: "mijuego.exe"
+        await r.check_game()
+        assert r.profile.id == "f1"
+        async with c.post(f"{base}/api/games", json={"auto": False}) as resp:
+            assert resp.status == 200
+        r.detect_game = lambda: "amtrucks.exe"
+        await r.check_game()
+        assert r.profile.id == "f1"
+        for cuerpo in ({"exe": "..\\x.exe", "profile": "f1"}, [1]):
+            async with c.post(f"{base}/api/games", json=cuerpo) as resp:
+                assert resp.status == 400
+        async with c.post(f"{base}/api/games", json={"auto": True},
+                          headers={"Origin": "https://otro.example"}) as resp:
+            assert resp.status == 403
+
+    con_receptor(prueba)
+
+
+def test_el_qr_solo_apunta_a_direcciones_propias():
+    async def prueba(r, c, base):
+        r.public_url = "https://192.168.1.5:8443/"
+        r.all_urls = [r.public_url, "https://192.168.42.10:8443/"]
+        async with c.get(f"{base}/api/qr?host=192.168.42.10") as resp:
+            assert resp.status == 200
+        async with c.get(f"{base}/api/qr?host=evil.example") as resp:
+            assert resp.status == 404
+
+    con_receptor(prueba)

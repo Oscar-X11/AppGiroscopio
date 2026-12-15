@@ -61,11 +61,21 @@
   <button class="hud-btn" id="btn-edit" aria-label="Editar disposicion">✥</button>
 </footer>
 
+<!-- ── Asistente de calibracion ─────────────────────────────────────────── -->
+<div id="wizard" class="wizard" hidden>
+  <div class="wizard-card">
+    <p class="wizard-text"></p>
+    <div class="wizard-bar"><i></i></div>
+    <button class="wizard-main" type="button"></button>
+    <button class="wizard-cancel" type="button">Cancelar</button>
+  </div>
+</div>
+
 <!-- ── Zona de juego ────────────────────────────────────────────────────── -->
 <main id="playfield" class="playfield">
 
   <!-- Volante -->
-  <div class="ctl ctl-wheel only-wheel" data-ctl="wheel" style="--x:0.5%; --y:3%; --scale:1">
+  <div class="ctl ctl-wheel only-wheel" data-ctl="wheel" style="--x:1%; --y:3%; --scale:1">
     <div class="wheel" id="wheel">
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <circle class="w-rim" cx="100" cy="100" r="88"/>
@@ -88,20 +98,20 @@
   </div>
 
   <!-- Area de camara -->
-  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:23%; --y:53%; --scale:1" data-truck="16%,58%,1">
+  <div class="ctl ctl-look only-wheel" data-ctl="lookpad" style="--x:36%; --y:57%; --scale:1" data-truck="16%,52%,1">
     <div class="lookpad" id="lookpad"><span>CAMARA</span></div>
   </div>
 
   <!-- Pedales. Cada uno es un control aparte para poder ponerlos donde
        caigan los dedos, que no siempre es uno junto al otro. -->
-  <div class="ctl ctl-pedal" data-ctl="pedal-brake" style="--x:84%; --y:3%; --scale:1" data-truck="1%,3%,1" data-f1="1%,3%,1" data-gp="88%,44%,0.8">
+  <div class="ctl ctl-pedal" data-ctl="pedal-brake" data-extra="gamepad" style="--x:77%; --y:3%; --scale:1" data-truck="1%,3%,1" data-f1="1%,3%,1" data-gp="66%,54%,0.8">
     <div class="pedal pedal-brake" id="pedal-brake">
       <div class="pedal-fill"></div>
       <span class="pedal-label">FRENO</span>
       <span class="pedal-value">0%</span>
     </div>
   </div>
-  <div class="ctl ctl-pedal" data-ctl="pedal-throttle" style="--x:91%; --y:3%; --scale:1" data-truck="86%,3%,1" data-f1="86%,3%,1" data-gp="94%,44%,0.8">
+  <div class="ctl ctl-pedal" data-ctl="pedal-throttle" data-extra="gamepad" style="--x:88.5%; --y:3%; --scale:1" data-truck="86%,3%,1" data-f1="86%,3%,1" data-gp="73%,54%,0.8">
     <div class="pedal pedal-throttle" id="pedal-throttle">
       <div class="pedal-fill"></div>
       <span class="pedal-label">GAS</span>
@@ -110,7 +120,7 @@
   </div>
 
   <!-- D-pad -->
-  <div class="ctl ctl-dpad" data-ctl="dpad" style="--x:36%; --y:14%; --scale:1" data-gp="18%,42%,1">
+  <div class="ctl ctl-dpad" data-ctl="dpad" data-extra="wheel" style="--x:36%; --y:57%; --scale:0.7" data-gp="20%,8%,1">
     <div class="dpad">
       <button class="dpad-btn dpad-up" data-btn="dpad_up">▲</button>
       <button class="dpad-btn dpad-left" data-btn="dpad_left">◀</button>
@@ -121,36 +131,36 @@
 
   <!-- Botones de accion, cada uno movible por separado. Los valores por
        defecto forman el rombo de siempre; a partir de ahi se recolocan. -->
-  <div class="ctl only-gamepad" data-ctl="btn-y" style="--x:67%; --y:61%; --scale:1">
+  <div class="ctl only-gamepad" data-ctl="btn-y" style="--x:68%; --y:37%; --scale:1">
     <button class="btn btn-round" data-btn="y">Y</button>
   </div>
-  <div class="ctl only-gamepad" data-ctl="btn-x" style="--x:60%; --y:45%; --scale:1">
+  <div class="ctl only-gamepad" data-ctl="btn-x" style="--x:61.5%; --y:23%; --scale:1">
     <button class="btn btn-round" data-btn="x">X</button>
   </div>
-  <div class="ctl only-gamepad" data-ctl="btn-b" style="--x:74%; --y:45%; --scale:1">
+  <div class="ctl only-gamepad" data-ctl="btn-b" style="--x:74.5%; --y:23%; --scale:1">
     <button class="btn btn-round" data-btn="b">B</button>
   </div>
-  <div class="ctl only-gamepad" data-ctl="btn-a" style="--x:67%; --y:30%; --scale:1">
+  <div class="ctl only-gamepad" data-ctl="btn-a" style="--x:68%; --y:9%; --scale:1">
     <button class="btn btn-round" data-btn="a">A</button>
   </div>
 
   <!-- L3 y R3, sueltos (solo en modo mando) -->
-  <div class="ctl only-gamepad" data-ctl="l3" style="--x:41%; --y:30%; --scale:1" data-gp="41%,30%,1">
+  <div class="ctl only-gamepad" data-ctl="l3" style="--x:41%; --y:30%; --scale:1" data-gp="40%,44%,1">
     <button class="btn btn-wide" data-btn="l3">L3</button>
   </div>
-  <div class="ctl only-gamepad" data-ctl="r3" style="--x:50%; --y:30%; --scale:1" data-gp="50%,30%,1">
+  <div class="ctl only-gamepad" data-ctl="r3" style="--x:50%; --y:30%; --scale:1" data-gp="51%,44%,1">
     <button class="btn btn-wide" data-btn="r3">R3</button>
   </div>
 
   <!-- Controles del auto -->
-  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:23%; --y:14%; --scale:1">
+  <div class="ctl ctl-car only-wheel" data-ctl="car" style="--x:36%; --y:4%; --scale:1">
     <button class="btn btn-pill" data-btn="handbrake">FRENO&nbsp;MANO</button>
     <button class="btn btn-pill" data-btn="horn">CLAXON</button>
     <button class="btn btn-pill" data-btn="camera">CAMARA</button>
   </div>
 
   <!-- Cambios -->
-  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:74%; --y:14%; --scale:1">
+  <div class="ctl ctl-shift only-wheel" data-ctl="shift" style="--x:36%; --y:35%; --scale:1">
     <button class="btn btn-paddle" data-btn="shift_up">▲<small>SUBIR</small></button>
     <button class="btn btn-paddle" data-btn="shift_down">▼<small>BAJAR</small></button>
   </div>
@@ -159,16 +169,16 @@
        los dos modos. LT y RT no son botones logicos: llevan el pedal
        correspondiente al 100%, para que funcionen con cualquier perfil sin
        tocar el protocolo. -->
-  <div class="ctl" data-ctl="lb" style="--x:55%; --y:58%; --scale:1" data-gp="41%,17%,1">
+  <div class="ctl" data-ctl="lb" data-extra="wheel" style="--x:9%; --y:73%; --scale:1" data-gp="11%,64%,1">
     <button class="btn btn-wide" data-btn="lb">LB</button>
   </div>
-  <div class="ctl" data-ctl="rb" style="--x:64%; --y:58%; --scale:1" data-gp="50%,17%,1">
+  <div class="ctl" data-ctl="rb" data-extra="wheel" style="--x:18%; --y:73%; --scale:1" data-gp="80.5%,64%,1">
     <button class="btn btn-wide" data-btn="rb">RB</button>
   </div>
-  <div class="ctl" data-ctl="lt" style="--x:55%; --y:45%; --scale:1" data-gp="41%,4%,1">
+  <div class="ctl" data-ctl="lt" data-extra="wheel" style="--x:1%; --y:73%; --scale:1" data-gp="1%,64%,1">
     <button class="btn btn-wide" data-pedal="brake">LT</button>
   </div>
-  <div class="ctl" data-ctl="rt" style="--x:64%; --y:45%; --scale:1" data-gp="50%,4%,1">
+  <div class="ctl" data-ctl="rt" data-extra="wheel" style="--x:27%; --y:73%; --scale:1" data-gp="90.5%,64%,1">
     <button class="btn btn-wide" data-pedal="throttle">RT</button>
   </div>
 
@@ -179,7 +189,7 @@
   </div>
 
   <!-- Botones personalizados -->
-  <div class="ctl ctl-custom" data-ctl="custom" style="--x:55%; --y:14%; --scale:1" data-gp="41%,45%,0.9">
+  <div class="ctl ctl-custom" data-ctl="custom" data-extra="wheel gamepad" style="--x:50%; --y:63%; --scale:1" data-gp="22%,62%,0.9">
     <button class="btn btn-small" data-btn="custom1">C1</button>
     <button class="btn btn-small" data-btn="custom2">C2</button>
     <button class="btn btn-small" data-btn="custom3">C3</button>
@@ -188,57 +198,67 @@
     <button class="btn btn-small" data-btn="custom6">C6</button>
   </div>
 
+  <!-- Recentrar el giroscopio sin ir a la barra -->
+  <div class="ctl only-normal" data-ctl="recenter" style="--x:66%; --y:42%; --scale:1" data-gp="46%,16%,1">
+    <button class="btn game-btn square-ctl" data-action="calibrate" aria-label="Centrar">◎<small>Centrar</small></button>
+  </div>
+
+  <!-- Activa el apuntado por giro (mantener o alternar) -->
+  <div class="ctl only-normal aim-ctl" data-ctl="aim" style="--x:66%; --y:63%; --scale:1" data-gp="46%,62%,1">
+    <button class="btn game-btn square-ctl" data-action="aim" aria-label="Apuntar con giroscopio">⌖<small>Apuntar</small></button>
+  </div>
+
   <!-- Menu / start -->
-  <div class="ctl ctl-system" data-ctl="system" style="--x:1%; --y:62%; --scale:1" data-gp="41%,65%,1">
+  <div class="ctl ctl-system" data-ctl="system" style="--x:66%; --y:4%; --scale:1" data-gp="42%,64%,1">
     <button class="btn btn-tiny" data-btn="back">◱</button>
     <button class="btn btn-tiny" data-btn="start">☰</button>
     <button class="btn btn-tiny" data-btn="guide">◉</button>
   </div>
 
   <!-- Modo camion (perfil "truck"): cada boton se mueve por separado -->
-  <div class="ctl only-truck" data-ctl="truck-left" style="--x:66.3%; --y:68%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-left" style="--x:66.3%; --y:62%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="custom1" aria-label="Direccional izquierda"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l8-8v4.5h10v7H11V20z" fill="#34d399"/></svg><small>Izquierda</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-right" style="--x:75.8%; --y:68%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-right" style="--x:75.8%; --y:62%; --scale:1">
     <button class="btn game-btn game-signal" data-btn="custom2" aria-label="Direccional derecha"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12l-8-8v4.5H3v7h10V20z" fill="#34d399"/></svg><small>Derecha</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-center" style="--x:16%; --y:16%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-center" style="--x:69%; --y:16%; --scale:1">
     <button class="btn game-btn game-center" data-action="calibrate">◎ CENTRAR</button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-luces" style="--x:52.6%; --y:49%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-luces" style="--x:16.0%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="custom5" aria-label="Luces"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5c5 0 9 3 9 7s-4 7-9 7z"/><path d="M8 7l-5 2.5M8 11l-5 2.5M8 15l-5 2.5"/></svg><small>Luces</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-altas" style="--x:60.8%; --y:49%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-altas" style="--x:24.2%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="x" aria-label="Luces altas"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#60a5fa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5c5 0 9 3 9 7s-4 7-9 7z"/><path d="M3 7h5M3 10.5h5M3 14h5M3 17.5h5"/></svg><small>Altas</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-emergencia" style="--x:69%; --y:49%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-emergencia" style="--x:32.4%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="custom3" aria-label="Emergencia"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L2.5 20h19z"/><path d="M12 9.5L8 17h8z"/></svg><small>Emergencia</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-freno-motor" style="--x:77.2%; --y:49%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-freno-motor" style="--x:40.6%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="custom4" aria-label="Freno motor"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h3V8h3V6h6v2h-2v1h3l2 3h2v6h-2l-2 2h-7l-3-3H4z"/></svg><small>F. motor</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-limpia" style="--x:52.6%; --y:31.5%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-limpia" style="--x:16.0%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="custom6" aria-label="Limpiabrisas"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#e8ecf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9C8 4 16 4 21.5 9L18 19c-4-2-8-2-12 0z"/><path d="M12 18L8 8"/></svg><small>Limpia</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-camara" style="--x:60.8%; --y:31.5%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-camara" style="--x:24.2%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="camera" aria-label="Cámara"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#e8ecf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg><small>Cámara</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-ret-menos" style="--x:69%; --y:31.5%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-ret-menos" style="--x:48.8%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="shift_down" aria-label="Retardador menos"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><path d="M4 5c-3 4-3 10 0 14M20 5c3 4 3 10 0 14M9 12h6"/></svg><small>Retard −</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-ret-mas" style="--x:77.2%; --y:31.5%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-ret-mas" style="--x:57.0%; --y:34%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="shift_up" aria-label="Retardador más"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6"/><path d="M4 5c-3 4-3 10 0 14M20 5c3 4 3 10 0 14M9 12h6M12 9v6"/></svg><small>Retard +</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-motor" style="--x:52.6%; --y:14%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-motor" style="--x:32.4%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="b" aria-label="Motor"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#e8ecf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6a8 8 0 1 0 10 0M12 2v9"/></svg><small>Motor</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-claxon" style="--x:60.8%; --y:14%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-claxon" style="--x:40.6%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="horn" aria-label="Claxon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#e8ecf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h4l9 5V5l-9 5zM19.5 9a5 5 0 0 1 0 6"/></svg><small>Claxon</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-crucero" style="--x:69%; --y:14%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-crucero" style="--x:48.8%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="a" aria-label="Crucero"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a9 9 0 1 1 16 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.3"/></svg><small>Crucero</small></button>
   </div>
-  <div class="ctl only-truck" data-ctl="truck-freno-mano" style="--x:77.2%; --y:14%; --scale:1">
+  <div class="ctl only-truck" data-ctl="truck-freno-mano" style="--x:57.0%; --y:16%; --scale:1">
     <button class="btn game-btn game-truck" data-btn="handbrake" aria-label="Freno de mano"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#f87171" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><path d="M10.5 15.5v-7h2a2 2 0 0 1 0 4h-2M4 5c-3 4-3 10 0 14M20 5c3 4 3 10 0 14"/></svg><small>Freno</small></button>
   </div>
 

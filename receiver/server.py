@@ -27,6 +27,7 @@ from aiohttp import WSMsgType, web
 
 from . import protocol
 from . import __version__
+from . import autogame
 from .auth import COOKIE, is_allowed, is_local, load_token, same_origin
 from .buttons import DEFAULT_MIN_PRESS, ButtonStretcher
 from .gamepad import AXIS_NAMES, BUTTON_NAMES, VirtualPad, VirtualPadError, create_pad
@@ -46,6 +47,9 @@ INPUT_TIMEOUT = 0.5
 #: Sin --multi hay un solo mando. Una sesion callada este tiempo se da por
 #: muerta y deja pasar a la siguiente (p. ej. el mismo celular que reconecta).
 STALE_SESSION = 2.0
+
+#: Cada cuanto se mira que juego esta en primer plano.
+GAME_POLL = 2.0
 
 #: Codigos de cierre del WebSocket. `web/js/net.js` los conoce.
 WS_UNAUTHORIZED = 4001
@@ -141,6 +145,15 @@ class Receiver:
         self.on_quit = None
         self.token = load_token(config.user_dir)
 
+        #: Lee el ejecutable en primer plano. Las pruebas ponen otro.
+        self.detect_game = autogame.foreground_exe
+        #: Ultimo programa visto que podria ser un juego (para el panel).
+        self.seen_exe = ""
+        #: Ultimo juego conocido que cambio el perfil. Mientras no aparezca
+        #: otro, un cambio de perfil hecho a mano se respeta.
+        self._last_game = ""
+        self._game_watch: asyncio.Task | None = None
+
     @property
     def pairing_url(self) -> str:
         """La direccion con token: la del QR. No se anuncia por la red."""
@@ -162,6 +175,7 @@ class Receiver:
         app.router.add_get("/api/status", self.api_status)
         app.router.add_get("/api/qr", self.api_qr)
         app.router.add_post("/api/quit", self.api_quit)
+        app.router.add_post("/api/games", self.api_games)
         app.router.add_get("/api/profiles", self.api_profiles)
         app.router.add_post("/api/profiles", self.api_save_profile)
         app.router.add_post("/api/profiles/select", self.api_select_profile)
@@ -188,12 +202,14 @@ class Receiver:
     async def _on_startup(self, app: web.Application) -> None:
         self._loop = asyncio.get_running_loop()
         self._watchdog = asyncio.create_task(self._watchdog_loop())
+        self._game_watch = asyncio.create_task(self._game_loop())
 
     async def _on_cleanup(self, app: web.Application) -> None:
-        if self._watchdog is not None:
-            self._watchdog.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._watchdog
+        for task in (self._watchdog, self._game_watch):
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
     async def _index(self, request: web.Request) -> web.StreamResponse:
         return web.FileResponse(
@@ -396,8 +412,71 @@ class Receiver:
         if self.pad is not None:
             self.pad.reset()
 
+    # -- perfil automatico --------------------------------------------------
+    def games(self) -> dict[str, str]:
+        """Los juegos de fabrica mas los que haya asociado el usuario."""
+        merged = {**autogame.DEFAULT_GAMES, **self.config.games}
+        return {exe: pid for exe, pid in merged.items() if pid}
+
+    async def check_game(self) -> None:
+        exe = self.detect_game()
+        if not exe or exe in autogame.NOT_GAMES:
+            return
+        self.seen_exe = exe
+        pid = self.games().get(exe)
+        if not self.config.auto_profile or pid is None or exe == self._last_game:
+            return
+        self._last_game = exe
+        profile = self.profiles.get(pid)
+        if profile is None or profile.id == self.profile.id:
+            return
+        log.info("juego detectado: %s", exe)
+        self._set_profile(profile)
+        await self._broadcast_json({"type": "profile", "profile": profile.to_dict()})
+
+    async def _game_loop(self) -> None:
+        while True:
+            try:
+                await self.check_game()
+            except Exception:  # nunca debe tumbar el receptor
+                log.debug("no se pudo detectar el juego", exc_info=True)
+            await asyncio.sleep(GAME_POLL)
+
+    async def api_games(self, request: web.Request) -> web.StreamResponse:
+        """Activa el perfil automatico o asocia un juego. Solo desde la PC."""
+        if not (is_local(request) and same_origin(request)):
+            raise web.HTTPForbidden(text="solo se puede cambiar desde la PC")
+        try:
+            data = await request.json()
+        except ValueError:
+            raise web.HTTPBadRequest(text="JSON invalido")
+        if not isinstance(data, dict):
+            raise web.HTTPBadRequest(text="se esperaba un objeto JSON")
+
+        if "auto" in data:
+            self.config.auto_profile = data["auto"] is True
+            self._last_game = ""
+        if "exe" in data:
+            exe = str(data["exe"]).lower()
+            pid = str(data.get("profile") or "")
+            if not autogame.EXE_VALIDO.fullmatch(exe):
+                raise web.HTTPBadRequest(text="nombre de ejecutable invalido")
+            if pid and self.profiles.get(pid) is None:
+                raise web.HTTPNotFound(text="perfil no encontrado")
+            self.config.games = {**self.config.games, exe: pid}
+        self.config.save()
+        return web.json_response({"ok": True})
+
     async def api_qr(self, request: web.Request) -> web.StreamResponse:
-        svg = render_qr_svg(self.pairing_url)
+        url = self.pairing_url
+        host = request.query.get("host")
+        if host:
+            # Solo direcciones propias: el QR lleva el token.
+            match = [u for u in self.all_urls if u.split("://")[1].split(":")[0] == host]
+            if not match:
+                raise web.HTTPNotFound(text="esa direccion no es de esta PC")
+            url = f"{match[0]}?t={self.token}"
+        svg = render_qr_svg(url)
         if svg is None:
             raise web.HTTPNotFound(text="falta el paquete 'qrcode'")
         return web.Response(text=svg, content_type="image/svg+xml",
@@ -431,6 +510,9 @@ class Receiver:
             "backend": self.pad.backend if self.pad else None,
             "profile": self.profile.to_dict(),
             "multiController": self.config.multi_controller,
+            "autoProfile": self.config.auto_profile,
+            "game": self.seen_exe,
+            "gameProfile": self.games().get(self.seen_exe, ""),
             "clients": [
                 {
                     "player": s.player,
@@ -556,6 +638,10 @@ class ReceiverConfig:
     discovery: bool = True
     #: Duracion minima de una pulsacion, en ms. Ver receiver/buttons.py.
     min_press_ms: int = 60
+    #: Cargar solo el perfil del juego abierto (Windows).
+    auto_profile: bool = True
+    #: Ejecutable -> id de perfil, encima de los de fabrica. "" lo desactiva.
+    games: dict = field(default_factory=dict)
 
     @property
     def config_path(self) -> Path:
@@ -573,6 +659,8 @@ class ReceiverConfig:
                 log.warning("no se pudo leer %s: %s", path, exc)
         data.update({k: v for k, v in overrides.items() if v is not None})
         known = {f for f in cls.__dataclass_fields__ if f != "user_dir"}
+        if not isinstance(data.get("games", {}), dict):
+            del data["games"]
         return cls(user_dir=user_dir, **{k: v for k, v in data.items() if k in known})
 
     def save(self) -> None:
@@ -585,6 +673,8 @@ class ReceiverConfig:
             "multi_controller": self.multi_controller,
             "discovery": self.discovery,
             "min_press_ms": self.min_press_ms,
+            "auto_profile": self.auto_profile,
+            "games": self.games,
         }
         with contextlib.suppress(OSError):
             self.config_path.write_text(

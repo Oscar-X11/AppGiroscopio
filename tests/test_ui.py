@@ -70,6 +70,11 @@ async def sin_solapamientos(pg) -> list[str]:
         const b = el.getBoundingClientRect();
         r.push([el.dataset.ctl, b.x, b.y, b.width, b.height]);
       }
+      // La barra y el indicador de retraso tampoco pueden tapar controles.
+      for (const [nombre, sel] of [['barra', '#hud'], ['retraso', '#hud-top']]) {
+        const b = document.querySelector(sel).getBoundingClientRect();
+        if (b.width) r.push([nombre, b.x, b.y, b.width, b.height]);
+      }
       return r;
     }""")
     choques = []
@@ -135,6 +140,57 @@ async def correr(base: str, chromium: str | None) -> int:
                 r.check(f"sin solapamientos {ancho}x{alto} modo {juego}",
                         not choques, " ".join(choques))
             await pg.close()
+
+        # ── Botones extra, apuntado, asistente y calidad ────────────────
+        print("\nExtras y funciones nuevas")
+        pg = await abrir(ctx, base, 860, 400)
+        oculto = await pg.locator('[data-ctl="lb"]').is_visible()
+        await pg.evaluate("appGiroscopio.settings.set('display.showExtras', true); appGiroscopio._applyAppearance()")
+        r.check("los botones extra vienen ocultos y se pueden mostrar",
+                not oculto and await pg.locator('[data-ctl="lb"]').is_visible())
+        await pg.evaluate("appGiroscopio.settings.set('display.showExtras', false); appGiroscopio._applyAppearance()")
+
+        await pg.evaluate("""() => {
+          const s = appGiroscopio.settings;
+          s.set('look.gyroAim', true); s.set('look.gyroAimButton', 'hold');
+          appGiroscopio._applyAppearance();
+        }""")
+        caja = await pg.locator('[data-ctl="aim"]').bounding_box()
+        antes = await pg.evaluate("appGiroscopio.aimActive")
+        await pg.mouse.move(caja["x"] + 10, caja["y"] + 10)
+        await pg.mouse.down()
+        durante = await pg.evaluate("appGiroscopio.aimActive")
+        await pg.mouse.up()
+        despues = await pg.evaluate("appGiroscopio.aimActive")
+        r.check("el apuntado solo actua manteniendo el boton",
+                (antes, durante, despues) == (False, True, False), f"{antes} {durante} {despues}")
+        ejes = await pg.evaluate("""(async () => {
+          const m = await import('./js/curves.js');
+          return [m.gyroAimAxis(1.5, 2, 1), m.gyroAimAxis(112, 2, 1), m.gyroAimAxis(-900, 2, 1)];
+        })()""")
+        r.check("zona muerta y fuerza del giro", ejes[0] == 0 and abs(ejes[1] - 0.5) < 1e-6 and ejes[2] == -1, f"{ejes}")
+
+        await pg.evaluate("appGiroscopio.settings.set('steering.centerOffset', 0.3); appGiroscopio.wizard.open()")
+        await pg.click(".wizard-main")           # empezar
+        await pg.wait_for_timeout(2000)
+        enviado = await pg.evaluate("appGiroscopio._tick(), appGiroscopio.frame.steering")
+        r.check("el asistente mueve la direccion sin curvas", 0.05 < enviado < 0.15, f"{enviado:.3f}")
+        await pg.click(".wizard-main")           # se movio (derecha)
+        await pg.click(".wizard-main")           # seguir
+        await pg.wait_for_timeout(2000)
+        await pg.click(".wizard-main")           # se movio (izquierda)
+        await pg.click(".wizard-main")           # guardar
+        offset = await pg.evaluate("appGiroscopio.settings.steering.centerOffset")
+        r.check("el asistente guarda el offset medido", 0.05 < offset < 0.13, f"{offset}")
+
+        calidad = await pg.evaluate("""(async () => {
+          const { linkQuality } = await import('./js/net.js');
+          return [linkQuality({rtt: 8, jitter: 1, skipRatio: 0}),
+                  linkQuality({rtt: 30, jitter: 3, skipRatio: 0}),
+                  linkQuality({rtt: 12, jitter: 25, skipRatio: 0})];
+        })()""")
+        r.check("calidad de la conexion", calidad == ["good", "fair", "bad"], f"{calidad}")
+        await pg.close()
 
         pg = await abrir(ctx, base)
 

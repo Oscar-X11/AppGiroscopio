@@ -120,11 +120,11 @@ body {
   font-size: 12px;
 }
 
-/* La barra de control vive abajo: arriba estorbaba la zona donde caen los
-   dedos al sujetar el celular en horizontal. */
+/* La barra va arriba: abajo tapaba controles. Ningun control de fabrica
+   sube hasta aqui. */
 .hud-bottom {
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  top: calc(env(safe-area-inset-top) + 6px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -242,7 +242,7 @@ body.layout-wheel .only-gamepad,
 body.layout-gamepad .only-wheel { display: none; }
 
 /* ── Volante ──────────────────────────────────────────────────────────── */
-.ctl-wheel { width: 46vh; height: 46vh; min-width: 190px; min-height: 190px; }
+.ctl-wheel { width: 68vh; height: 68vh; min-width: 190px; min-height: 190px; }
 .wheel { width: 100%; height: 100%; will-change: transform; }
 .wheel svg { width: 100%; height: 100%; display: block; }
 
@@ -698,7 +698,7 @@ body.editing .ctl { opacity: 0.92; }
 .toast {
   position: fixed;
   left: 50%;
-  top: 8px;
+  top: 58px;
   transform: translateX(-50%);
   z-index: 70;
   padding: 11px 16px;
@@ -716,7 +716,7 @@ body.editing .ctl { opacity: 0.92; }
    pantalla angosta ese porcentaje se traduce en menos pixeles y los vecinos
    acaban encimandose, asi que ahi todo encoge a la vez. */
 @media (max-width: 860px), (max-height: 400px) {
-  .ctl-wheel { width: 42vh; height: 42vh; min-width: 150px; min-height: 150px; }
+  .ctl-wheel { width: 66vh; height: 66vh; min-width: 190px; min-height: 190px; }
   .ctl-stick { min-width: 115px; min-height: 115px; }
 
   .btn-round { width: 52px; height: 52px; font-size: 15px; }
@@ -762,3 +762,39 @@ body.layout-f1 .ctl-pedal .pedal { width: 13vw; }
 .game-f1 { width: 12.7vw; height: 15vh; }
 .only-f1 .game-center { width: 28vw; height: 17vh; }
 body.layout-truck .ctl-look { height: 30vh; width: 34vw; }
+
+/* ── Disposiciones normales (volante y mando) ────────────────────────── */
+body.layout-truck .only-normal, body.layout-f1 .only-normal { display: none; }
+body:not(.show-extras).layout-wheel [data-extra~="wheel"],
+body:not(.show-extras).layout-gamepad [data-extra~="gamepad"] { display: none; }
+/* Con los extras, el D-pad y los C1-C6 ocupan el sitio del area de camara. */
+body.show-extras.layout-wheel .ctl-look { display: none; }
+body:not(.aim-button) .aim-ctl { display: none; }
+
+body.layout-wheel .ctl-look { width: 28vw; height: 24vh; }
+body.layout-wheel .ctl-pedal { height: 76vh; }
+body.layout-wheel .ctl-pedal .pedal { width: 10.5vw; }
+body.layout-wheel .ctl-shift { flex-direction: row; gap: 1vw; }
+body.layout-wheel .ctl-shift .btn-paddle { width: 13.5vw; height: 19vh; }
+body.layout-wheel .ctl-car { display: grid; grid-template-columns: 17.5vw 9.5vw; grid-template-rows: 13vh 13vh; gap: 2vh 1vw; }
+body.layout-wheel .ctl-car .btn { width: 100%; height: 100%; }
+body.layout-wheel .ctl-car [data-btn="handbrake"] { grid-row: span 2; }
+body.layout-wheel .ctl-system { flex-direction: column; }
+body.layout-gamepad .ctl [data-btn="lb"], body.layout-gamepad .ctl [data-btn="rb"],
+body.layout-gamepad .ctl [data-pedal] { width: 9vw; height: 13vh; }
+.square-ctl { width: 17vh; height: 17vh; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; }
+.square-ctl small { font-size: 9px; }
+.square-ctl.on { border-color: var(--accent); background: rgba(34, 211, 238, 0.22); }
+
+/* ── Asistente de calibracion ────────────────────────────────────────── */
+.wizard { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(5, 6, 10, 0.72); }
+.wizard[hidden] { display: none; }
+.wizard-card { width: min(460px, 92vw); max-height: 94vh; overflow: auto; padding: 16px 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); text-align: center; }
+.wizard-text { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.wizard-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.wizard-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.wizard-main { display: block; width: 100%; margin: 12px 0 8px; padding: 18px; border-radius: 12px; border: 1px solid var(--accent); background: rgba(34, 211, 238, 0.18); color: var(--text); font-size: 18px; font-weight: 700; }
+.wizard-cancel { border: 0; background: none; color: var(--muted); padding: 6px 12px; }
+
+.hud-chip.q-fair { color: var(--warn); border-color: rgba(251, 191, 36, 0.4); }
+.hud-chip.q-bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.5); }

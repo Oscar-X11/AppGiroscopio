@@ -12,7 +12,7 @@
 // siente al contravolantear. Asi el volante responde a 120 Hz aunque la
 // pantalla vaya a 60.
 
-import { Connection, defaultWebSocketUrl } from './net.js';
+import { Connection, defaultWebSocketUrl, linkQuality } from './net.js';
 import { Haptics } from './haptics.js';
 import { LayoutEditor } from './layout.js';
 import { Settings } from './settings.js';
@@ -22,7 +22,8 @@ import { SteeringEngine, MODES } from './steering.js';
 import { StateFrame, BUTTONS } from './protocol.js';
 import { ButtonControl, LookPad, PedalControl, StickControl, WheelControl, clamp } from './controls.js';
 import { PulseShaper } from './buttons.js';
-import { pedalCurve, clamp11 } from './curves.js';
+import { pedalCurve, clamp11, gyroAimAxis } from './curves.js';
+import { CalibrationWizard } from './wizard.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,6 +52,9 @@ class App {
     this.air = 0;
     this.look = { x: 0, y: 0 };
     this.pedalButtons = { throttle: false, brake: false };
+    this.aimHeld = false;
+    this.aimOn = false;
+    this._link = { at: 0, sent: 0, skipped: 0, badSince: 0, warnedAt: -Infinity, quality: 'good' };
 
     this.started = false;
     this.wakeLock = null;
@@ -216,8 +220,67 @@ class App {
       });
     }
 
+    this._buildAim();
+    this._buildTwoFingerCenter();
+
+    this.wizard = new CalibrationWizard($('wizard'), {
+      onStart: () => this._releaseAll(),
+      onFinish: (value) => {
+        const game = this.steering.game;
+        this.settings.set(game ? `gameOffsets.${game}` : 'steering.centerOffset', value);
+        this.toast(`Offset de centro guardado: ${value.toFixed(2)}`);
+      },
+    });
+
     this._applyAirVisibility();
     this._applyAppearance();
+  }
+
+  /** Boton que activa el apuntado por giro, manteniendolo o alternando. */
+  _buildAim() {
+    const button = document.querySelector('[data-action="aim"]');
+    const paint = () => button.classList.toggle('on', this.aimHeld || this.aimOn);
+    button.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      if (this.layout.editing) return;
+      if (this.settings.look.gyroAimButton === 'toggle') this.aimOn = !this.aimOn;
+      else {
+        this.aimHeld = true;
+        button.setPointerCapture(event.pointerId);
+      }
+      this._feedback();
+      paint();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      button.addEventListener(type, () => { this.aimHeld = false; paint(); });
+    }
+  }
+
+  get aimActive() {
+    switch (this.settings.look.gyroAimButton) {
+      case 'hold': return this.aimHeld;
+      case 'toggle': return this.aimOn;
+      default: return true;
+    }
+  }
+
+  /** Dos dedos quietos en una zona vacia fijan el centro (si esta activado). */
+  _buildTwoFingerCenter() {
+    const field = $('playfield');
+    const fingers = new Set();
+    let timer = null;
+    field.addEventListener('pointerdown', (event) => {
+      if (event.target !== field || this.layout.editing) return;
+      if (!this.settings.display.twoFingerCenter) return;
+      fingers.add(event.pointerId);
+      clearTimeout(timer);
+      if (fingers.size === 2) timer = setTimeout(() => this._calibrate(), 450);
+    });
+    const lift = (event) => {
+      if (fingers.delete(event.pointerId)) clearTimeout(timer);
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
   }
 
   /** Escala, opacidad y controles ocultos: todo lo visual de una pasada. */
@@ -227,6 +290,10 @@ class App {
     document.body.style.setProperty('--ui-opacity', String(d.opacity));
     $('btn-edit').disabled = d.lockLayout;
     $('btn-edit').classList.toggle('is-locked', d.lockLayout);
+
+    document.body.classList.toggle('show-extras', d.showExtras);
+    const look = this.settings.look;
+    document.body.classList.toggle('aim-button', look.gyroAim && look.gyroAimButton !== 'always');
 
     const ocultos = new Set(this.settings.hidden);
     for (const el of document.querySelectorAll('.ctl')) {
@@ -291,6 +358,8 @@ class App {
       'f1-der': { inputs: ['dpad_right'] },
       'f1-pausa': { inputs: ['start'] },
       system: { inputs: ['back', 'start', 'guide'] },
+      recenter: { note: 'Fija el centro del giroscopio' },
+      aim: { note: 'Activa el apuntado por giro' },
     };
   }
 
@@ -305,6 +374,8 @@ class App {
       car: 'Freno de mano / claxon / camara', shift: 'Paletas de cambio',
       air: 'Controles de aire', custom: 'Botones personalizados',
       system: 'Start / Back / Guide',
+      recenter: 'Centrar',
+      aim: 'Apuntar con giroscopio',
       'truck-left': 'Direccional izquierda',
       'truck-right': 'Direccional derecha',
       'truck-center': 'Centrar',
@@ -465,6 +536,7 @@ class App {
       controlLabels: App.controlLabels(),
       controlGuide: App.controlGuide(),
       layout: this.layout,
+      onWizard: () => { this._toggleSettings(false); this.wizard.open(); },
       onChange: (path) => this._onSettingChange(path),
     });
     $('settings-version').textContent = `protocolo v1 · ${location.host}`;
@@ -479,7 +551,10 @@ class App {
   _onSettingChange(path) {
     if (path === 'sendRate') this._startInputLoop();
     if (path === 'air.enabled') this._applyAirVisibility();
-    if (path.startsWith('display.') || path === 'hidden') this._applyAppearance();
+    if (path.startsWith('display.') || path.startsWith('look.gyroAim') || path === 'hidden') {
+      this.aimOn = false;
+      this._applyAppearance();
+    }
     if (path === 'display.showHud') {
       document.body.classList.toggle('hud-hidden', !this.settings.display.showHud);
     }
@@ -502,6 +577,7 @@ class App {
       if (state === 'open') {
         this.haptics.play('connect');
       } else if (state === 'closed') {
+        this.wizard.cancel();
         this.haptics.stopRumble();
         this._releaseAll();
         $('hud-rtt').textContent = '--';
@@ -577,6 +653,7 @@ class App {
     // juego es lo peor que puede pasar.
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        this.wizard.cancel();
         this._releaseAll();
         this.haptics.stopRumble();
       } else if (this.started) {
@@ -608,6 +685,7 @@ class App {
     this.sticks.right?.reset();
     this.look.x = 0;
     this.look.y = 0;
+    this.aimHeld = false;
     if (!this.settings.air.cruise) this.air = 0;
   }
 
@@ -656,18 +734,25 @@ class App {
     let lookX = this.look.x + this.sticks.right.x;
     let lookY = this.look.y + this.sticks.right.y;
 
-    if (s.look.gyroAim && this.sensors.healthy) {
+    if (s.look.gyroAim && this.aimActive && this.sensors.healthy) {
       // El giro aporta velocidad, no posicion: se suma al valor del dedo para
       // afinar la punteria sin dejar de poder arrastrar.
-      const scale = s.look.gyroAimScale / 220;
-      lookX += clamp11(-this.sensors.rate('z') * scale);
-      lookY += clamp11(this.sensors.rate('x') * scale);
+      const dz = s.look.gyroDeadzone;
+      lookX += gyroAimAxis(-this.sensors.rate('z'), dz, s.look.gyroAimScale);
+      lookY += gyroAimAxis(this.sensors.rate('x'), dz, s.look.gyroAimScaleY);
     }
     if (s.look.invertY) lookY = -lookY;
 
     frame.lookX = clamp11(lookX * s.look.sensitivity);
     frame.lookY = clamp11(lookY * s.look.sensitivity);
     frame.air = this.air;
+
+    // Durante la calibracion la direccion la mueve el asistente, sin curvas.
+    if (this.wizard.active) {
+      frame.steering = this.wizard.value;
+      frame.throttle = 0;
+      frame.brake = 0;
+    }
 
     this._send(now);
   }
@@ -731,8 +816,39 @@ class App {
     if (!this.settings.display.showHud) return;
 
     const stats = this.connection.stats();
-    $('hud-rtt').textContent = stats.state === 'open' ? `${stats.rtt} ms` : '--';
-    $('hud-conn').classList.toggle('laggy', stats.state === 'open' && stats.rtt > 25);
+    const open = stats.state === 'open';
+    const link = this._judgeLink(stats);
+    const label = { good: 'Buena', fair: 'Regular', bad: 'Mala' }[link];
+    $('hud-rtt').textContent = open ? `${stats.rtt} ms · ${label}` : '--';
+    $('hud-conn').classList.toggle('q-fair', open && link === 'fair');
+    $('hud-conn').classList.toggle('q-bad', open && link === 'bad');
+  }
+
+  /** Evalua el enlace una vez por segundo y avisa si lleva un rato mal. */
+  _judgeLink(stats) {
+    const link = this._link;
+    const now = performance.now();
+    if (stats.state !== 'open') {
+      link.badSince = 0;
+      return (link.quality = 'good');
+    }
+    if (now - link.at < 1000) return link.quality;
+    const sent = stats.sent - link.sent;
+    const skipped = stats.skipped - link.skipped;
+    Object.assign(link, { at: now, sent: stats.sent, skipped: stats.skipped });
+    link.quality = linkQuality({
+      rtt: stats.rtt,
+      jitter: stats.jitter,
+      skipRatio: skipped > 0 ? skipped / (sent + skipped) : 0,
+    });
+
+    if (link.quality !== 'bad') link.badSince = 0;
+    else if (!link.badSince) link.badSince = now;
+    else if (now - link.badSince > 5000 && now - link.warnedAt > 60000) {
+      link.warnedAt = now;
+      this.toast('Conexion inestable: prueba la red de 5 GHz o acercate al router', 5000);
+    }
+    return link.quality;
   }
 
   _renderCalibration() {

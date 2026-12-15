@@ -5,15 +5,21 @@
 Es la ventana que se abre al iniciar AppGiroscopio. No hace falta tocar nada
 para jugar, pero sirve para tres cosas:
 
-**Conectar el celular.** El codigo QR de la izquierda lleva directo a la app.
+**Conectar el celular.** El codigo QR lleva directo a la app.
 Debajo esta la misma direccion escrita, con un boton para copiarla si prefieres
 mandartela por mensaje.
 
-**Ver quien esta conectado.** La tabla lista cada celular con su numero de
-jugador, su direccion IP y, en vivo, lo que esta mandando: direccion, gas,
-freno, cuantos paquetes por segundo y cuantos se perdieron. Si algo va raro,
-esta es la primera parada: unos pocos paquetes perdidos son normales, muchos
-significan WiFi con problemas.
+**Ver quien esta conectado.** Cada celular aparece con un mando dibujado que
+se ilumina con lo que el juego esta recibiendo, y barras de volante, gas y
+freno. Tambien muestra paquetes por segundo y perdidos: unos pocos son
+normales, muchos significan WiFi con problemas. Con un celular conectado, el QR
+pasa debajo.
+
+**Perfil automatico (Windows).** Al abrir un juego conocido se carga su perfil y
+el celular cambia de disposicion: Truck Simulator, F1, Forza, GTA V y Roblox.
+Para otro juego, abrelo, vuelve al panel, elige el perfil y toca *Usar este
+perfil para este juego*. Si cambias el perfil a mano, se respeta hasta que abras
+otro juego.
 
 **Saber si falta el driver.** Si arriba sale un aviso amarillo, los juegos no
 van a ver ningun mando por mas bien que conecte el celular.
@@ -109,7 +115,29 @@ seccion de calibracion mas abajo.
 **Modo calibracion**. Muestra en pantalla el valor exacto que esta recibiendo el
 juego, de -1 a +1, mas el angulo actual y el estado del sensor.
 
+## Conexion por cable USB
+
+Si tu WiFi es inestable:
+
+1. Conecta el celular a la PC con su cable y activa **Anclaje USB** (compartir
+   internet por USB).
+2. Cierra AppGiroscopio y vuelve a abrirlo, para que vea la red nueva.
+3. En el panel, elige la red nueva en la lista **Red** y escanea ese QR.
+
+El anclaje puede hacer que la PC use los datos del celular. Si no quieres,
+apaga los datos moviles. En iPhone la PC necesita tener iTunes instalado.
+
+El indicador del celular muestra el retraso y si la conexion es *Buena*,
+*Regular* o *Mala*. Con WiFi, la banda de 5 GHz suele ir mejor.
+
 ## Calibrar el offset de centro
+
+**Con el asistente:** abre el juego con el vehiculo detenido y ve a Ajustes →
+Direccion → **Asistente de calibracion**. La direccion gira sola muy despacio y
+tu tocas *¡Se movio!* en cuanto el juego reaccione. En modo camion o F1 el valor
+se guarda para ese juego.
+
+**A mano:**
 
 Este es el ajuste que arregla la queja mas comun: *"el auto tarda en girar"*.
 
@@ -204,9 +232,22 @@ En **Pantalla y red** ademas hay:
 - **Bloquear disposicion**: desactiva el boton de editar, para no mover un
   control sin querer a media partida.
 
+## Centrar y botones extra
+
+El boton **Centrar** fija la posicion actual del celular como centro; se puede
+mover como cualquier otro. En Ajustes → Pantalla y red puedes activar ademas
+**Centrar con dos dedos** (mantenlos en una zona vacia).
+
+Para que las pantallas queden limpias, en volante vienen ocultos LB, RB, LT, RT,
+el D-pad y los botones C1-C6, y en mando los pedales y C1-C6. **Mostrar botones
+extra** los trae de vuelta.
+
+Si ya habias movido controles, la disposicion guardada se respeta: toca ✥ y
+**Disposicion original** para ver la nueva.
+
 ## Modo mando
 
-El boton 🎮 de la barra de abajo cambia entre disposicion de volante y
+El boton 🎮 de la barra de arriba cambia entre disposicion de volante y
 disposicion de mando. Cada una guarda sus propias posiciones de controles.
 
 En modo mando tienes dos sticks, D-pad, ABXY, hombros y gatillos. El area de
@@ -214,11 +255,13 @@ camara funciona como un touchpad: la camara gira segun cuanto arrastras.
 
 **Apuntado por giro** suma el giroscopio al movimiento del dedo, como en los
 juegos de Switch: arrastras para el movimiento grande y afinas la punteria
-moviendo el celular. Se activa en Ajustes → Camara.
+moviendo el celular. Se activa en Ajustes → Camara, donde tambien eliges si
+actua siempre, manteniendo el boton **Apuntar** o alternandolo, la fuerza
+horizontal y vertical y una zona muerta contra temblores.
 
 ## Editar la disposicion
 
-Boton **✥** en la barra de abajo.
+Boton **✥** en la barra de arriba.
 
 1. Arrastra cualquier control a donde te quede comodo.
 2. Toca uno para seleccionarlo y usa la barra de abajo para cambiar su tamanio.
@@ -229,7 +272,7 @@ cada uno de los botones A, B, X e Y son controles independientes. Los unicos que
 siguen yendo juntos son el D-pad y la rejilla de botones personalizados, porque
 ahi la posicion relativa es parte del control.
 
-Mientras editas, la barra de control de abajo y el indicador de retraso
+Mientras editas, la barra de control y el indicador de retraso
 desaparecen para dejar la pantalla libre. La barra de edicion se pone arriba; si
 justo tapa un control que quieres mover, el boton **⇅** la manda abajo.
 

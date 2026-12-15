@@ -67,7 +67,10 @@ export const DEFAULTS = {
     sensitivity: 1.0,
     acceleration: 0.6,
     gyroAim: false,
-    gyroAimScale: 0.8,
+    gyroAimScale: 0.8,     // horizontal
+    gyroAimScaleY: 0.8,    // vertical
+    gyroDeadzone: 2,       // grados/s que se ignoran (temblores)
+    gyroAimButton: 'always', // always | hold | toggle
     invertY: false,
     returnToCenter: true,
   },
@@ -93,6 +96,8 @@ export const DEFAULTS = {
     hideUiTimeoutMs: 0,
     uiScale: 1.0,         // tamanio de todos los controles a la vez
     opacity: 1.0,
+    showExtras: false,    // LB/RB/LT/RT, D-pad y C1-C6 que vienen ocultos
+    twoFingerCenter: false, // dos dedos en una zona vacia fijan el centro
     lockLayout: false,    // evita mover controles sin querer
   },
 
@@ -345,8 +350,17 @@ export const SETTINGS_SCHEMA = [
         help: 'Un arrastre rapido gira mas que varios lentos del mismo recorrido: giras 180 grados de un gesto sin perder punteria fina.' },
       { path: 'look.gyroAim', label: 'Apuntado por giro', type: 'toggle',
         help: 'Mueve la camara inclinando el celular, como en Splatoon.' },
-      { path: 'look.gyroAimScale', label: 'Fuerza del giro', type: 'range',
+      { path: 'look.gyroAimButton', label: 'Cuando apuntar con el giro', type: 'select', options: [
+        { value: 'always', label: 'Siempre' },
+        { value: 'hold', label: 'Manteniendo el boton' },
+        { value: 'toggle', label: 'Boton de encender / apagar' },
+      ], showIf: (s) => s.look.gyroAim, help: 'El boton aparece en el modo mando.' },
+      { path: 'look.gyroAimScale', label: 'Fuerza horizontal', type: 'range',
         min: 0.1, max: 2, step: 0.05, showIf: (s) => s.look.gyroAim },
+      { path: 'look.gyroAimScaleY', label: 'Fuerza vertical', type: 'range',
+        min: 0.1, max: 2, step: 0.05, showIf: (s) => s.look.gyroAim },
+      { path: 'look.gyroDeadzone', label: 'Zona muerta contra temblores', type: 'range',
+        min: 0, max: 15, step: 0.5, showIf: (s) => s.look.gyroAim },
       { path: 'look.invertY', label: 'Invertir eje Y', type: 'toggle' },
       { path: 'look.returnToCenter', label: 'Volver al centro', type: 'toggle' },
     ],
@@ -396,6 +410,10 @@ export const SETTINGS_SCHEMA = [
       { path: 'display.uiScale', label: 'Tamanio de los controles', type: 'range',
         min: 0.6, max: 1.6, step: 0.05, help: 'Escala todos a la vez, sin perder la disposicion.' },
       { path: 'display.opacity', label: 'Opacidad', type: 'range', min: 0.3, max: 1, step: 0.05 },
+      { path: 'display.showExtras', label: 'Mostrar botones extra', type: 'toggle',
+        help: 'En volante: LB, RB, LT, RT, D-pad y C1-C6. En mando: pedales y C1-C6.' },
+      { path: 'display.twoFingerCenter', label: 'Centrar con dos dedos', type: 'toggle',
+        help: 'Manten dos dedos en una zona vacia para fijar el centro.' },
       { path: 'display.lockLayout', label: 'Bloquear disposicion', type: 'toggle',
         help: 'Desactiva el boton de editar, para no mover un control sin querer a media partida.' },
       { path: 'display.keepAwake', label: 'Mantener pantalla encendida', type: 'toggle' },

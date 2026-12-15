@@ -155,3 +155,13 @@ export function stickVector(x, y, cfg) {
   }
   return { x: ux * t, y: uy * t, magnitude: t };
 }
+
+/**
+ * Apuntado por giro: velocidad angular (grados/s) a desplazamiento -1..1.
+ * La zona muerta se resta en vez de cortar, para que no haya un salto.
+ */
+export function gyroAimAxis(rate, deadzoneDps, strength) {
+  const m = Math.abs(rate) - (deadzoneDps || 0);
+  if (m <= 0) return 0;
+  return clamp11(Math.sign(rate) * m * (strength / 220));
+}
